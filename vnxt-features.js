@@ -18,6 +18,7 @@
  function acctStatus(c){return (c&&c.status)||'target'}
  function targetPhone(c){if(!c)return'';if(c.phone)return c.phone;const p=c.contacts&&c.contacts[0];return (p&&p.phone)||''}
  function targetEmail(c){if(!c)return'';if(c.email)return c.email;const p=c.contacts&&c.contacts[0];return (p&&p.email)||''}
+ function targetAddress(c){return (c&&typeof c.address==='string')?c.address:(c&&c.address!=null?String(c.address):'')}
  function targetNotes(c){if(!c)return'';if(typeof c.notes==='string')return c.notes;if(c.notes==null&&typeof c.note==='string')return c.note;return''}
  function targetTableRows(customers,me){
   if(!isStrattonUser(me))return [];
@@ -44,6 +45,7 @@
   if(!c)return {ok:false,error:'missing'};
   const v=value==null?'':String(value);
   if(field==='name'){c.name=v.trim();(deals||[]).forEach(d=>{if(d&&d.customerId==c.id)d.company=c.name})}
+  else if(field==='address'){c.address=v.trim()}
   else if(field==='phone'){c.phone=v.trim();if(c.contacts&&c.contacts[0])c.contacts[0].phone=c.phone}
   else if(field==='email'){c.email=v.trim();if(c.contacts&&c.contacts[0])c.contacts[0].email=c.email}
   else if(field==='dateTalked'){const d=v.trim();if(d&&!validDate(d))return {ok:false,error:'date'};c.dateTalked=d}
@@ -53,14 +55,75 @@
   return {ok:true,customer:c};
  }
  function deleteTarget(customers,id){const i=(customers||[]).findIndex(c=>c&&c.id==id);if(i<0)return {ok:false};const removed=customers.splice(i,1)[0];return {ok:true,removed:removed}}
+ function targetRowIsEmpty(c,events){
+  if(!c)return true;
+  const blank=!String(c.name||'').trim()&&!targetGeoQuery(c)&&!String(targetPhone(c)||'').trim()&&!String(targetEmail(c)||'').trim()&&!String(c.dateTalked||'').trim()&&!String(c.callOutcome||'').trim()&&!String(targetNotes(c)||'').trim();
+  if(!blank)return false;
+  return !(events||[]).some(e=>e&&e.customerId==c.id);
+ }
+ const SHEET_MIN_ROWS=30;
+ const SHEET_TAIL_BLANKS=8;
+ function strattonSheetSize(count){count=count|0;if(count<0)count=0;return Math.max(SHEET_MIN_ROWS,count+SHEET_TAIL_BLANKS)}
+ function padStrattonSheet(rows){const list=(rows||[]).slice();const n=strattonSheetSize(list.length);while(list.length<n)list.push(null);return list}
+ function applySheetEdit(customers,existing,field,value,id,owner,deals,events){
+  if(!Array.isArray(customers))return {ok:false,error:'missing'};
+  if(!existing){
+   const probe=newTargetRecord(id,owner);
+   const trial=applyTargetField(probe,field,value,deals);
+   if(!trial.ok)return trial;
+   if(targetRowIsEmpty(probe,events))return {ok:true,skipped:true};
+   customers.push(probe);
+   return {ok:true,customer:probe,created:true};
+  }
+  const r=applyTargetField(existing,field,value,deals);
+  if(!r.ok)return r;
+  if(targetRowIsEmpty(existing,events)){deleteTarget(customers,existing.id);return {ok:true,removed:true}}
+  return {ok:true,customer:existing,created:false};
+ }
+ function isAnsweredOutcome(outcome){return /^Answered\b/.test(String(outcome||'').trim())}
+ function promoteTarget(c){if(!c)return {ok:false,error:'missing'};c.status='customer';return {ok:true,customer:c}}
+ function buildFollowUpEvent(customer,input,id){
+  input=input||{};
+  const date=String(input.date||'').trim();
+  const time=String(input.time||'').trim();
+  const notes=String(input.notes||'').trim();
+  const title=String(input.title||'').trim()||('Follow-up'+(customer&&customer.name?' with '+customer.name:''));
+  const ev={id:id,type:'followup',title:title,date:date,time:time,customerId:customer&&customer.id,notes:notes};
+  const deal=(input.deals||[]).find(d=>d&&customer&&d.customerId==customer.id&&d.stage!=='Won'&&d.stage!=='Lost');
+  if(deal)ev.dealId=deal.id;
+  return ev;
+ }
+ function commitFollowUp(D,customerId,input,id){
+  const c=(D.customers||[]).find(x=>x&&x.id==customerId);
+  if(!c)return {ok:false,error:'missing'};
+  const date=String((input&&input.date)||'').trim();
+  if(!validDate(date))return {ok:false,error:'date'};
+  const time=String((input&&input.time)||'').trim();
+  if(time&&!TIME_RE.test(time))return {ok:false,error:'time'};
+  const ev=buildFollowUpEvent(c,input,id);
+  D.events=D.events||[];
+  D.events.push(ev);
+  return {ok:true,event:ev};
+ }
+ function renderAnsweredPrompt(c){
+  const name=esc((c&&c.name)||'this target');
+  return `<div id="vmodal" class="vmodal" role="dialog" aria-modal="true" aria-label="Answered call"><div class="vm tgtact"><h2>Answered · ${name}</h2><p>Schedule a follow-up, move them to My Customers, or just keep the outcome.</p><div class="tgtactgrid"><button type="button" class="btn" id="tgtfollow">Schedule Follow-Up</button><button type="button" class="btn" id="tgtpromote">Move to My Customers</button><button type="button" class="btn g" id="tgtskip">Skip / Just Save</button></div><form id="tgtfollowform" class="tgtfollow hide"><label for="tgtf_date">Date</label><input id="tgtf_date" type="date"><label for="tgtf_time">Time <span>optional</span></label><input id="tgtf_time" type="time"><label for="tgtf_note">Note <span>optional</span></label><textarea id="tgtf_note" rows="2"></textarea><button type="submit" class="btn" id="tgtfsave">Save follow-up</button> <button type="button" class="btn g" id="tgtfback">Back</button></form></div></div>`;
+ }
  function outcomeOptions(current){const o=[''].concat(CALL_OUTCOMES);if(current&&o.indexOf(current)<0)o.push(current);return o}
- function renderStrattonTable(rows){
-  const body=(rows||[]).map(c=>{
-   const id=c.id,oc=c.callOutcome||'';
-   const sel=outcomeOptions(oc).map(o=>`<option value="${esc(o)}"${o===oc?' selected':''}>${o?esc(o):'—'}</option>`).join('');
-   return `<tr data-id="${id}"><td data-l="Company Name"><input data-id="${id}" data-f="name" value="${esc(c.name||'')}" aria-label="Company Name" autocomplete="off"></td><td data-l="Phone Number"><input data-id="${id}" data-f="phone" type="tel" value="${esc(targetPhone(c))}" aria-label="Phone Number" autocomplete="off"></td><td data-l="Email"><input data-id="${id}" data-f="email" type="email" value="${esc(targetEmail(c))}" aria-label="Email" autocomplete="off"></td><td data-l="Date Talked"><input data-id="${id}" data-f="dateTalked" type="date" value="${esc(c.dateTalked||'')}" aria-label="Date Talked"></td><td data-l="Call Outcome"><select data-id="${id}" data-f="callOutcome" aria-label="Call Outcome">${sel}</select></td><td class="tgtnotes" data-l="Notes"><textarea data-id="${id}" data-f="notes" class="tgtnote" rows="2" aria-label="Notes" placeholder="Add a note" autocomplete="off">${esc(targetNotes(c))}</textarea></td><td data-l=""><button type="button" class="btn g sm" data-del="${id}">Delete</button></td></tr>`;
-  }).join('');
-  return `<div class="card tgtcard"><div class="calbar"><h2 style="margin:0">🎯 Targets</h2><span id="tgtsaved"></span><button type="button" class="btn" id="tgtadd">＋ Add row</button></div><p class="hint">Every row is one target. Edits, including notes, save to your CRM automatically.</p><div class="tgtwrap"><table class="tgtable"><thead><tr><th>Company Name</th><th>Phone Number</th><th>Email</th><th>Date Talked</th><th>Call Outcome</th><th class="tgtnotes">Notes</th><th></th></tr></thead><tbody id="tgtb">${body||'<tr class="tgtempty"><td colspan="7">No targets yet. Add a row to start your call list.</td></tr>'}</tbody></table></div></div>`;
+ function renderStrattonSheetRow(c,n){
+  const blank=!c;
+  const id=blank?'':c.id;
+  const idAttr=blank?'':` data-id="${esc(id)}"`;
+  const oc=blank?'':(c.callOutcome||'');
+  const sel=outcomeOptions(oc).map(o=>`<option value="${esc(o)}"${o===oc?' selected':''}>${o?esc(o):'—'}</option>`).join('');
+  const del=blank?'':`<button type="button" class="tgtx" data-del="${esc(id)}" aria-label="Delete row ${n}">×</button>`;
+  return `<tr data-row="${n}" class="${blank?'tgtblank':'tgtfilled'}"${idAttr}><td class="tgtgutter" data-l="#"><span class="tgtnum">${n}</span>${del}</td><td data-l="Company Name"><input${idAttr} data-f="name" value="${esc(blank?'':(c.name||''))}" aria-label="Company Name" autocomplete="off"></td><td class="tgtaddr" data-l="Address"><input${idAttr} data-f="address" value="${esc(blank?'':targetAddress(c))}" aria-label="Address" autocomplete="off"></td><td data-l="Phone"><input${idAttr} data-f="phone" type="tel" value="${esc(blank?'':targetPhone(c))}" aria-label="Phone" autocomplete="off"></td><td data-l="Email"><input${idAttr} data-f="email" type="email" value="${esc(blank?'':targetEmail(c))}" aria-label="Email" autocomplete="off"></td><td data-l="Date Talked"><input${idAttr} data-f="dateTalked" type="date" value="${esc(blank?'':(c.dateTalked||''))}" aria-label="Date Talked"></td><td data-l="Call Outcome"><select${idAttr} data-f="callOutcome" aria-label="Call Outcome">${sel}</select></td><td class="tgtnotes" data-l="Notes"><textarea${idAttr} data-f="notes" class="tgtnote" rows="1" aria-label="Notes" autocomplete="off">${esc(blank?'':targetNotes(c))}</textarea></td></tr>`;
+ }
+ function renderStrattonTable(rows,opts){
+  opts=opts||{};
+  const on=!!opts.mapOn;
+  const body=padStrattonSheet(rows).map((c,i)=>renderStrattonSheetRow(c,i+1)).join('');
+  return `<div class="tgtcard" data-map="${on?'on':'off'}"><div class="tgttools"><button type="button" class="btn g sm${on?' on':''}" id="tgtmaptoggle" aria-pressed="${on?'true':'false'}">Map</button><span id="tgtsaved"></span><button type="button" class="btn sm" id="tgtexport">Export for Google My Maps (CSV)</button></div><div id="tgtmapwrap" class="tgtmapwrap"><div id="tgtmap" class="tgtmap" role="region" aria-label="Target map"></div>${renderMapLegend()}<p id="tgtmapnote" class="hint"></p></div><div class="tgtwrap"><table class="tgtable"><thead><tr><th class="tgtgutter">#</th><th>Company Name</th><th class="tgtaddr">Address</th><th>Phone</th><th>Email</th><th>Date Talked</th><th>Call Outcome</th><th class="tgtnotes">Notes</th></tr></thead><tbody id="tgtb">${body}</tbody></table></div></div>`;
  }
  function buildDemoEvent(customer,input,id){
   input=input||{};
@@ -92,7 +155,218 @@
  function calendarOn(events,date){return (events||[]).filter(e=>e&&e.date===date).slice().sort((a,b)=>(a.time||'').localeCompare(b.time||''))}
  function renderDemoSummary(ev){if(!ev)return '';let s='<span class="demowhen">Demo '+esc(ev.date||'');if(ev.time)s+=' · '+esc(ev.time);if(ev.location)s+=' · '+esc(ev.location);return s+'</span>'}
  function scheduleDemoButton(id){return `<button type="button" class="btn sm schedemo" onclick="event.stopPropagation();scheduleDemo(${Number(id)})">Schedule Demo</button>`}
- const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,acctStatus,targetPhone,targetEmail,targetNotes,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton};
+ const MYMAPS_CSV_NAME='stratton-targets-mymaps.csv';
+ const GEOCODE_MIN_INTERVAL_MS=1100;
+ const GEOCODE_DEBOUNCE_MS=600;
+ const GEO_CACHE_KEY='vnxt_stratton_geo';
+ const NOMINATIM_SEARCH='https://nominatim.openstreetmap.org/search';
+ const LEAFLET_CSS='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+ const LEAFLET_JS='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+ const LEAFLET_CSS_SRI='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+ const LEAFLET_JS_SRI='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+ const MAP_TILES='https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+ const MAP_TILE_ATTR='&copy; OpenStreetMap &copy; CARTO';
+ const OUTCOME_COLORS={
+  'Answered - Interested':'#1b7f3b',
+  'Answered - Interested, call back another time':'#f5a623',
+  'Answered - Uninterested':'#c62828',
+  'Voicemail':'#1e88ff',
+  "Didn't answer":'#5c6770'
+ };
+ function csvCell(value){const s=value==null?'':String(value);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+ function targetsToMyMapsCsv(rows){
+  const headers=['Company Name','Address','Phone','Email','Date Talked','Call Outcome','Notes'];
+  const lines=[headers.join(',')];
+  (rows||[]).forEach(c=>{
+   if(!c)return;
+   lines.push([c.name||'',targetAddress(c),targetPhone(c),targetEmail(c),c.dateTalked||'',c.callOutcome||'',targetNotes(c)].map(csvCell).join(','));
+  });
+  return lines.join('\r\n')+'\r\n';
+ }
+ function downloadMyMapsCsv(rows){
+  const csv=targetsToMyMapsCsv(rows);
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');
+  const url=URL.createObjectURL(blob);
+  a.href=url;a.download=MYMAPS_CSV_NAME;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},0);
+ }
+ function pinColor(outcome){return OUTCOME_COLORS[outcome]||'#1e88ff'}
+ function validLatLng(lat,lng){if(lat==null||lng==null||lat===''||lng==='')return false;lat=Number(lat);lng=Number(lng);return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180}
+ function targetGeoQuery(c){return String(targetAddress(c)||'').trim()}
+ function targetHasFreshGeo(c){
+  if(!c||c.geoMiss)return false;
+  const q=targetGeoQuery(c);
+  if(!q||!validLatLng(c.lat,c.lng))return false;
+  return String(c.geoAddress||'')===q;
+ }
+ function targetNeedsGeocode(c){
+  if(!c)return false;
+  const q=targetGeoQuery(c);
+  if(!q||targetHasFreshGeo(c))return false;
+  if(c.geoMiss&&String(c.geoAddress||'')===q)return false;
+  return true;
+ }
+ function applyTargetGeocode(c,result){
+  if(!c)return {ok:false,error:'missing'};
+  result=result||{};
+  const q=targetGeoQuery(c);
+  const address=String(result.address==null?'':result.address).trim();
+  if(!q||address!==q)return {ok:false,error:'stale'};
+  const lat=Number(result.lat),lng=Number(result.lng);
+  if(!validLatLng(lat,lng))return {ok:false,error:'coords'};
+  c.lat=lat;c.lng=lng;c.geoAddress=q;c.geoMiss=false;
+  return {ok:true,customer:c};
+ }
+ function markTargetGeocodeMiss(c,address){
+  if(!c)return {ok:false,error:'missing'};
+  const q=targetGeoQuery(c);
+  if(!q||String(address==null?'':address).trim()!==q)return {ok:false,error:'stale'};
+  c.geoAddress=q;c.geoMiss=true;c.lat=null;c.lng=null;
+  return {ok:true,customer:c};
+ }
+ function retryTargetGeocode(c){if(c&&c.geoMiss&&String(c.geoAddress||'')===targetGeoQuery(c))c.geoMiss=false}
+ function geoCacheKey(address){return String(address||'').trim().toLowerCase().replace(/\s+/g,' ')}
+ function readGeoCache(store,address){
+  if(!store||!geoCacheKey(address))return null;
+  try{
+   const all=JSON.parse(store.getItem(GEO_CACHE_KEY)||'{}')||{};
+   const hit=all[geoCacheKey(address)];
+   if(!hit||!validLatLng(hit.lat,hit.lng))return null;
+   return {lat:Number(hit.lat),lng:Number(hit.lng)};
+  }catch(e){return null}
+ }
+ function writeGeoCache(store,address,lat,lng){
+  if(!store||!geoCacheKey(address)||!validLatLng(lat,lng))return false;
+  try{
+   const all=JSON.parse(store.getItem(GEO_CACHE_KEY)||'{}')||{};
+   all[geoCacheKey(address)]={lat:Number(lat),lng:Number(lng)};
+   store.setItem(GEO_CACHE_KEY,JSON.stringify(all));
+   return true;
+  }catch(e){return false}
+ }
+ function hydrateTargetGeos(rows,store){
+  const ids=[];
+  (rows||[]).forEach(c=>{
+   if(!targetNeedsGeocode(c))return;
+   const q=targetGeoQuery(c);
+   const hit=readGeoCache(store,q);
+   if(!hit)return;
+   if(applyTargetGeocode(c,{lat:hit.lat,lng:hit.lng,address:q}).ok)ids.push(c.id);
+  });
+  return ids;
+ }
+ function googleMapsUrl(pin){
+  if(pin&&validLatLng(pin.lat,pin.lng))return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(Number(pin.lat)+','+Number(pin.lng));
+  const q=String(pin&&pin.address||'').trim();
+  return q?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q):'';
+ }
+ function classifyTargetsForMap(rows){
+  const ready=[],pending=[],missed=[],blank=[];
+  (rows||[]).forEach(c=>{
+   if(!c)return;
+   const q=targetGeoQuery(c);
+   if(!q){blank.push(c);return}
+   if(c.geoMiss&&String(c.geoAddress||'')===q){missed.push(c);return}
+   if(targetHasFreshGeo(c)){ready.push(c);return}
+   pending.push(c);
+  });
+  return {ready,pending,missed,blank};
+ }
+ function targetMapPins(rows){
+  return classifyTargetsForMap(rows).ready.map(c=>{
+   const pin={id:c.id,lat:Number(c.lat),lng:Number(c.lng),color:pinColor(c.callOutcome||''),name:c.name||'',address:targetGeoQuery(c),phone:targetPhone(c),outcome:c.callOutcome||'',notes:targetNotes(c)};
+   pin.mapsUrl=googleMapsUrl(pin);
+   return pin;
+  });
+ }
+ function mapBounds(pins){
+  if(!pins||!pins.length)return null;
+  let south=90,north=-90,west=180,east=-180,n=0;
+  pins.forEach(p=>{
+   if(!p||!validLatLng(p.lat,p.lng))return;
+   const lat=Number(p.lat),lng=Number(p.lng);
+   if(lat<south)south=lat;if(lat>north)north=lat;if(lng<west)west=lng;if(lng>east)east=lng;n++;
+  });
+  return n?{south,north,west,east}:null;
+ }
+ function targetMapNote(rows){
+  const g=classifyTargetsForMap(rows);
+  if(!(rows||[]).length)return 'No targets yet. Add a row, then enter an address to plot a pin.';
+  if(g.pending.length)return 'Locating '+g.pending.length+' address'+(g.pending.length===1?'':'es')+'…';
+  if(!g.ready.length&&g.missed.length)return 'No addresses could be located on the map. Edit an address to try again.';
+  if(g.missed.length)return g.missed.length+' address'+(g.missed.length===1?'':'es')+' could not be located. Pins show the ones that matched.';
+  if(!g.ready.length)return 'Add an address to plot a pin.';
+  return g.ready.length+' pin'+(g.ready.length===1?'':'s')+' on the map.';
+ }
+ function renderPinPopup(pin){
+  if(!pin)return '';
+  const line=(label,val)=>{const s=val==null?'':String(val);return '<p><span>'+esc(label)+'</span>'+(s?esc(s).replace(/\n/g,'<br>'):'—')+'</p>'};
+  const href=pin.mapsUrl||googleMapsUrl(pin);
+  return '<div class="tgtpop"><p class="tgtpopname">'+esc(pin.name||'Untitled target')+'</p>'+line('Address',pin.address)+line('Phone',pin.phone)+line('Call Outcome',pin.outcome)+line('Notes',pin.notes)+(href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>':'')+'</div>';
+ }
+ function renderMapLegend(){
+  const items=CALL_OUTCOMES.map(o=>'<span><i style="background:'+pinColor(o)+'"></i>'+esc(o)+'</span>').join('');
+  return '<div class="tgtlegend">'+items+'<span><i style="background:'+pinColor('')+'"></i>No outcome yet</span></div>';
+ }
+ function questionnaireHref(link){
+  const raw=String(link==null?'':link).trim();
+  if(!raw)return '';
+  let candidate=raw;
+  if(/^[a-z][a-z0-9+.-]*:/i.test(raw))candidate=raw;
+  else if(/^\/\//.test(raw))candidate='https:'+raw;
+  else candidate='https://'+raw;
+  let u;
+  try{u=new URL(candidate)}catch(e){return ''}
+  if(u.protocol!=='http:'&&u.protocol!=='https:')return '';
+  if(!u.hostname)return '';
+  return u.href;
+ }
+ function questionnaireCopyValue(q){
+  if(!q)return '';
+  const href=questionnaireHref(q.link);
+  return href||String(q.link==null?'':q.link).trim();
+ }
+ function addQuestionnaire(list,input){
+  if(!Array.isArray(list))return {ok:false,error:'missing'};
+  input=input||{};
+  const title=String(input.title==null?'':input.title).trim();
+  if(!title)return {ok:false,error:'title'};
+  const raw=String(input.link==null?'':input.link).trim();
+  let link='';
+  if(raw){link=questionnaireHref(raw);if(!link)return {ok:false,error:'link'}}
+  const item={id:input.id,title:title,link:link};
+  list.push(item);
+  return {ok:true,questionnaire:item};
+ }
+ function updateQuestionnaire(list,id,field,value){
+  const q=(list||[]).find(item=>item&&item.id==id);
+  if(!q)return {ok:false,error:'missing'};
+  const v=String(value==null?'':value).trim();
+  if(field==='title'){if(!v)return {ok:false,error:'title'};q.title=v}
+  else if(field==='link'){
+   if(!v)q.link='';
+   else{const href=questionnaireHref(v);if(!href)return {ok:false,error:'link'};q.link=href}
+  }else return {ok:false,error:'field'};
+  return {ok:true,questionnaire:q};
+ }
+ function deleteQuestionnaire(list,id){
+  if(!Array.isArray(list))return {ok:false};
+  const i=list.findIndex(q=>q&&q.id==id);
+  if(i<0)return {ok:false};
+  return {ok:true,removed:list.splice(i,1)[0]};
+ }
+ function renderQuestionnaires(list){
+  const rows=(list||[]).map(q=>{
+   const href=questionnaireHref(q&&q.link);
+   const id=esc(q&&q.id);
+   const open=href?'<a class="btn sm qnopen" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open link</a>':'<button type="button" class="btn g sm" disabled>Open link</button>';
+   return '<tr data-id="'+id+'"><td data-l="Title"><input data-id="'+id+'" data-f="title" value="'+esc(q&&q.title||'')+'" aria-label="Title" autocomplete="off"></td><td data-l="Link"><input data-id="'+id+'" data-f="link" value="'+esc(q&&q.link||'')+'" aria-label="Link" inputmode="url" autocomplete="off"></td><td data-l="" class="qnacts">'+open+'<button type="button" class="btn g sm" data-copy="'+id+'">Copy link</button><button type="button" class="btn g sm" data-del="'+id+'">Delete</button></td></tr>';
+  }).join('');
+  return '<div class="card qncard"><div class="calbar"><h2 style="margin:0">Questionnaires</h2><span id="qnsaved"></span></div><p class="hint">Save a title and a link. Open sends http and https links to a new tab.</p><div class="qnadd"><div><label for="qn_title">Title</label><input id="qn_title" aria-label="New questionnaire title" autocomplete="off" placeholder="Discovery questionnaire"></div><div><label for="qn_link">Link</label><input id="qn_link" aria-label="New questionnaire link" inputmode="url" autocomplete="off" placeholder="https://"></div><button type="button" class="btn" id="qnadd">Add questionnaire</button></div><div class="qnwrap"><table class="qntable"><thead><tr><th>Title</th><th>Link</th><th></th></tr></thead><tbody id="qnb">'+(rows||'<tr class="qnempty"><td colspan="3">No questionnaires yet. Add a title and link to get started.</td></tr>')+'</tbody></table></div></div>';
+ }
+ const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,acctStatus,targetPhone,targetEmail,targetAddress,targetNotes,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow};
  g.VNXTF=api;
  if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
