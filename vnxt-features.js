@@ -11,10 +11,13 @@
  ];
  const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
  const TIME_RE=/^\d{2}:\d{2}$/;
+ const ACCOUNT_SAVE_DEBOUNCE_MS=400;
+ const SHEET_INPUT_DEBOUNCE_MS=400;
  function validDate(s){if(!DATE_RE.test(s))return false;const p=s.split('-').map(Number),dt=new Date(Date.UTC(p[0],p[1]-1,p[2]));return dt.getUTCFullYear()===p[0]&&dt.getUTCMonth()===p[1]-1&&dt.getUTCDate()===p[2]}
  function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
  function isStrattonUser(me){return !!(me&&String(me.u||'').toLowerCase()==='stratton')}
  function targetsMode(me){return isStrattonUser(me)?'table':'classic'}
+ function accountsLabel(me){return isStrattonUser(me)?'My Accounts':'My Customers'}
  function acctStatus(c){return (c&&c.status)||'target'}
  function targetPhone(c){if(!c)return'';if(c.phone)return c.phone;const p=c.contacts&&c.contacts[0];return (p&&p.phone)||''}
  function targetEmail(c){if(!c)return'';if(c.email)return c.email;const p=c.contacts&&c.contacts[0];return (p&&p.email)||''}
@@ -41,6 +44,28 @@
   return {prompted:true,label:flow.label};
  }
  function customersForSave(customers){return (customers||[]).filter(c=>c&&!c.draft)}
+ function accountText(v){return String(v==null?'':v).trim()}
+ function accountIsBlank(c,deals,events){
+  if(!c)return true;
+  if(accountText(c.name)||accountText(c.phone)||accountText(c.email)||accountText(c.address))return false;
+  if((c.contacts||[]).length)return false;
+  if((c.log||[]).length)return false;
+  if((deals||[]).some(d=>d&&d.customerId==c.id))return false;
+  if((events||[]).some(e=>e&&e.customerId==c.id))return false;
+  return true;
+ }
+ function flushAccountForm(c,input,deals,events){
+  if(!c)return {ok:false,saved:false,discard:false};
+  input=input||{};
+  c.name=accountText(input.name);
+  c.phone=accountText(input.phone);
+  c.email=accountText(input.email);
+  c.address=accountText(input.address);
+  (deals||[]).forEach(d=>{if(d&&d.customerId==c.id)d.company=c.name});
+  if(accountIsBlank(c,deals,events)){c.draft=true;return {ok:true,saved:false,discard:true,customer:c}}
+  delete c.draft;
+  return {ok:true,saved:true,discard:false,customer:c};
+ }
  function applyTargetField(c,field,value,deals){
   if(!c)return {ok:false,error:'missing'};
   const v=value==null?'':String(value);
@@ -105,9 +130,10 @@
   D.events.push(ev);
   return {ok:true,event:ev};
  }
- function renderAnsweredPrompt(c){
+ function renderAnsweredPrompt(c,me){
   const name=esc((c&&c.name)||'this target');
-  return `<div id="vmodal" class="vmodal" role="dialog" aria-modal="true" aria-label="Answered call"><div class="vm tgtact"><h2>Answered · ${name}</h2><p>Schedule a follow-up, move them to My Customers, or just keep the outcome.</p><div class="tgtactgrid"><button type="button" class="btn" id="tgtfollow">Schedule Follow-Up</button><button type="button" class="btn" id="tgtpromote">Move to My Customers</button><button type="button" class="btn g" id="tgtskip">Skip / Just Save</button></div><form id="tgtfollowform" class="tgtfollow hide"><label for="tgtf_date">Date</label><input id="tgtf_date" type="date"><label for="tgtf_time">Time <span>optional</span></label><input id="tgtf_time" type="time"><label for="tgtf_note">Note <span>optional</span></label><textarea id="tgtf_note" rows="2"></textarea><button type="submit" class="btn" id="tgtfsave">Save follow-up</button> <button type="button" class="btn g" id="tgtfback">Back</button></form></div></div>`;
+  const label=accountsLabel(me);
+  return `<div id="vmodal" class="vmodal" role="dialog" aria-modal="true" aria-label="Answered call"><div class="vm tgtact"><h2>Answered · ${name}</h2><p>Schedule a follow-up, move them to ${label}, or just keep the outcome.</p><div class="tgtactgrid"><button type="button" class="btn" id="tgtfollow">Schedule Follow-Up</button><button type="button" class="btn" id="tgtpromote">Move to ${label}</button><button type="button" class="btn g" id="tgtskip">Skip / Just Save</button></div><form id="tgtfollowform" class="tgtfollow hide"><label for="tgtf_date">Date</label><input id="tgtf_date" type="date"><label for="tgtf_time">Time <span>optional</span></label><input id="tgtf_time" type="time"><label for="tgtf_note">Note <span>optional</span></label><textarea id="tgtf_note" rows="2"></textarea><button type="submit" class="btn" id="tgtfsave">Save follow-up</button> <button type="button" class="btn g" id="tgtfback">Back</button></form></div></div>`;
  }
  function outcomeOptions(current){const o=[''].concat(CALL_OUTCOMES);if(current&&o.indexOf(current)<0)o.push(current);return o}
  function renderStrattonSheetRow(c,n){
@@ -366,7 +392,7 @@
   }).join('');
   return '<div class="card qncard"><div class="calbar"><h2 style="margin:0">Questionnaires</h2><span id="qnsaved"></span></div><p class="hint">Save a title and a link. Open sends http and https links to a new tab.</p><div class="qnadd"><div><label for="qn_title">Title</label><input id="qn_title" aria-label="New questionnaire title" autocomplete="off" placeholder="Discovery questionnaire"></div><div><label for="qn_link">Link</label><input id="qn_link" aria-label="New questionnaire link" inputmode="url" autocomplete="off" placeholder="https://"></div><button type="button" class="btn" id="qnadd">Add questionnaire</button></div><div class="qnwrap"><table class="qntable"><thead><tr><th>Title</th><th>Link</th><th></th></tr></thead><tbody id="qnb">'+(rows||'<tr class="qnempty"><td colspan="3">No questionnaires yet. Add a title and link to get started.</td></tr>')+'</tbody></table></div></div>';
  }
- const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,acctStatus,targetPhone,targetEmail,targetAddress,targetNotes,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow};
+ const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetNotes,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow};
  g.VNXTF=api;
  if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
