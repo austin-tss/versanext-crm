@@ -92,30 +92,30 @@ body.tgtfull{background:#070a0e}body.tgtfull footer{display:none}
 body.tgtfull main{max-width:none;width:100%;margin:0;padding:0}
 body.tgtfull #app{min-height:calc(100vh - 112px)}
 .tgtcard{margin:0;padding:0;border-radius:0;box-shadow:none;background:#070a0e;min-height:calc(100vh - 112px);display:flex;flex-direction:column}
-.tgttools{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:0;background:#000;border-bottom:2px solid #1e88ff}
+.tgttools{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:0;background:#000;border-bottom:2px solid #1e88ff;flex-wrap:wrap}
 .tgttools .btn{padding:6px 12px;font-size:13px;border-radius:6px}#tgtsaved{color:#6fd0ff;font-size:12px;font-weight:700;margin-right:auto}
+.tgtcolmenu{position:relative}.tgtcolpop{position:absolute;top:100%;left:0;z-index:5;min-width:180px;margin-top:4px;background:#0b0f16;border:1px solid #1e88ff;border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px}
+.tgtcolpop[hidden]{display:none}.tgtcolpop button,.tgtcolpop p{margin:0;text-align:left}.tgtcolpop p{color:#8aa0b8;font-size:12px;padding:4px}
+.tgtundo{margin-left:8px;background:#1e88ff;color:#fff;border:0;border-radius:6px;font-weight:700;padding:4px 8px;cursor:pointer}
 .tgtmapwrap{margin:0;background:#000}#tgtmap,.tgtmap{height:240px;width:100%;background:#000;border-radius:0;overflow:hidden;box-shadow:inset 0 -2px 0 #1e88ff}
 .tgtcard[data-map="off"] .tgtmapwrap{display:none}
 .tgtlegend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0;padding:6px 10px;background:#000}.tgtlegend span{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#cfd8e3}
 .tgtlegend i{width:9px;height:9px;border-radius:50%;display:inline-block;box-shadow:0 0 0 2px #1e88ff}
 #tgtmapnote{margin:0;padding:0 10px 6px;background:#000}
 .tgtwrap{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;margin:0}
-.tgtable{width:100%;min-width:1720px;border-collapse:collapse;border-spacing:0;table-layout:fixed;background:#070a0e}
+.tgtable{width:max-content;min-width:100%;border-collapse:collapse;border-spacing:0;table-layout:fixed;background:#070a0e}
 .tgtable th{color:#fff;background:#000;font-size:11px;letter-spacing:.04em;text-transform:uppercase;border:1px solid #16304f;border-bottom:2px solid #1e88ff;padding:7px 8px;position:sticky;top:0;z-index:2}
 .tgtable td{vertical-align:middle;background:#0b0f16;color:#e8eef6;padding:0;border:1px solid #16304f;height:32px}
-.tgtable .tgtgutter,.tgtable th.tgtgutter{width:52px;min-width:52px;background:#05080c;color:#8aa0b8;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;position:sticky;left:0;z-index:1;padding:0 6px}
+.tgtable th,.tgtable td{width:148px;min-width:148px;overflow:hidden}
+.tgtable .tgtgutter,.tgtable th.tgtgutter{width:92px;min-width:92px;max-width:108px;background:#05080c;color:#8aa0b8;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;position:sticky;left:0;z-index:1;padding:2px 4px}
 .tgtable th.tgtgutter{z-index:3;text-align:center;color:#fff}
-.tgtnum{display:inline-block;min-width:16px}.tgtx{display:inline-block;margin-left:4px;border:0;background:transparent;color:#8aa0b8;cursor:pointer;font-size:14px;line-height:1;padding:0 2px;border-radius:0}.tgtx:hover{color:#fff}
-.tgtable th:nth-child(2),.tgtable td:nth-child(2){width:11%}
-.tgtable th:nth-child(3),.tgtable td:nth-child(3){width:9%}
-.tgtable th:nth-child(4),.tgtable td:nth-child(4),.tgtable .tgtaddr{width:12%}
-.tgtable th:nth-child(5),.tgtable td:nth-child(5){width:8%}
-.tgtable th:nth-child(6),.tgtable td:nth-child(6){width:10%}
-.tgtable th:nth-child(7),.tgtable td:nth-child(7){width:11%}
-.tgtable th:nth-child(8),.tgtable td:nth-child(8){width:11%}
-.tgtable th:nth-child(9),.tgtable td:nth-child(9){width:11%}
-.tgtable th:nth-child(10),.tgtable td:nth-child(10){width:10%}
-.tgtable .tgtnotes{width:7%}
+.tgtnum{display:inline-block;min-width:14px}.tgtacts{display:inline-flex;gap:1px;vertical-align:middle}.tgtx{display:inline-block;margin-left:1px;border:0;background:transparent;color:#8aa0b8;cursor:pointer;font-size:13px;line-height:1;padding:0 2px;border-radius:0}.tgtx:hover{color:#fff}
+.tgtable .tgtaddr,.tgtable .tgtdate{width:160px;min-width:160px}
+.tgtable .tgtnotes{width:180px;min-width:180px}
+.tgtable td{position:relative}.tgtpicked{box-shadow:inset 0 0 0 2px #1e88ff}.tgtdrop{box-shadow:inset 0 0 0 2px #6fd0ff}
+.tgtgrab{display:none;position:absolute;top:0;left:0;z-index:2;width:16px;height:100%;padding:0;border:0;border-radius:0;background:#1e88ff;color:#fff;cursor:grab;font-size:11px;line-height:30px}
+.tgtpicked input,.tgtpicked select,.tgtpicked textarea{padding-left:18px}
+@media (hover:hover) and (pointer:fine){.tgtpicked .tgtgrab{display:inline-block}}
 .tgtable input,.tgtable select,.tgtable textarea{min-width:0;width:100%;height:32px;margin:0;padding:6px 8px;font-size:13px;line-height:20px;background:transparent;border:none;border-radius:0;box-shadow:none;color:#e8eef6;color-scheme:dark}
 .tgtable textarea.tgtnote{display:block;resize:none;overflow:hidden;min-height:32px;max-height:32px}
 .tgtable select option{background:#0b0f16;color:#fff}
@@ -130,7 +130,7 @@ body.tgtfull #app{min-height:calc(100vh - 112px)}
 .tgtmap .leaflet-bar{border:2px solid #1e88ff;border-radius:8px;overflow:hidden}.tgtmap .leaflet-bar a{background:#000;color:#fff;border-bottom-color:#1e88ff}
 .tgtmap .leaflet-bar a:hover{background:#0b4fb3;color:#fff}.tgtmap .leaflet-control-attribution{background:rgba(0,0,0,.75);color:#cfd8e3;font-size:10px}
 .tgtmap .leaflet-control-attribution a{color:#6fd0ff}
-@media(max-width:760px){#tgtmap,.tgtmap{height:200px}.tgttools{flex-wrap:wrap}.tgtable{min-width:1540px}.tgtable input,.tgtable select,.tgtable textarea{font-size:16px}.tgtactgrid .btn{min-height:44px}}
+@media(max-width:760px){#tgtmap,.tgtmap{height:200px}.tgttools{flex-wrap:wrap}.tgtable input,.tgtable select,.tgtable textarea{font-size:16px}.tgtactgrid .btn,.tgttools .btn{min-height:44px}.tgtable th .tgtx,.tgtacts .tgtx{min-width:28px;min-height:28px;font-size:16px}}
 .demowhen{display:inline-block;font-size:12px;font-weight:700;color:#0b4fb3;background:#e8f3ff;border-radius:20px;padding:3px 8px;margin-top:4px}
 .schedemo{flex:none;margin-top:6px}.sdvm{text-align:left;max-width:440px}.sdvm h2,.sdvm p{text-align:center}.sdvm label{color:#cfd8e3}
 .qncard{border-top:3px solid #1e88ff}#qnsaved{color:#0b4fb3;font-size:12px;font-weight:700;margin-right:auto}
@@ -162,7 +162,7 @@ body.tgtfull #app{min-height:calc(100vh - 112px)}
 <div class=pad id=pad><button data-k=1>1</button><button data-k=2>2</button><button data-k=3>3</button><button data-k=4>4</button><button data-k=5>5</button><button data-k=6>6</button><button data-k=7>7</button><button data-k=8>8</button><button data-k=9>9</button><button data-k=back aria-label=Backspace>⌫</button><button data-k=0>0</button><button data-k=clear aria-label=Clear>C</button></div></div>
 <div id=app class=hide></div></main>
 <footer><b>VersaNext</b> · A division of Tech Sourced Solutions</footer><div class=toast id=toast></div>
-<script src=calc.js?v=27></script><script src=owner.js?v=27></script>
+<script src=calc.js?v=28></script><script src=owner.js?v=28></script>
 <script>
 // ===== Optional LLM hook: set window.VNXT_LLM_ENDPOINT = "https://.../extract" (POST {text} -> JSON {contact,company,stage,value,nextStep,followUp,note}). Falls back to on-device parsing.
 const LLM=()=>window.VNXT_LLM_ENDPOINT||localStorage.vnxt_llm||'';
@@ -269,4 +269,4 @@ function openDeal(id){const d=D.deals.find(d=>d.id==id),c=comm(d);document.query
  $('#es').onclick=()=>{['stage','contact','nextStep','followUp'].forEach(k=>d[k]=$('#e_'+k).value);d.value=+$('#e_value').value;d.deposit=+$('#e_deposit').value;d.log.unshift({t:Date.now(),x:'Deal updated.'});save();toast('✔ Saved');openDeal(id)};
  $('#ed').onclick=()=>{if(confirm('Delete '+d.company+'?')){D.deals=D.deals.filter(x=>x!==d);save();view('pipe')}};$('#na').onclick=()=>{const v=$('#nn').value.trim();if(v){d.log.unshift({t:Date.now(),x:v});save();openDeal(id)}};scrollTo(0,0)}
 function start(){$('#login').classList.add('hide');app.classList.remove('hide');$('#nav').classList.remove('hide');teamNav();$('#hu').innerHTML=esc(ME.name)+' · '+esc(ME.title)+' <a onclick="signOut()">Sign out</a>';view('voice')}
-</script><script src=vnxt-features.js?v=27></script><script src=crm.js?v=27></script><script src=expenses.js?v=27></script><script src=mycomm.js?v=27></script><script src=onevoice.js?v=27></script><script src=docs.js?v=27></script><script src=team.js?v=27></script><script>document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>view(a.dataset.v));document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('nav a');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'})});if(sessionStorage.vnxt_crm&&sessionStorage.vnxt_tok)loadData().then(start).catch(()=>{});else{sessionStorage.removeItem('vnxt_crm');document.body.classList.add('lgmode')}</script></body></html>
+</script><script src=vnxt-features.js?v=28></script><script src=crm.js?v=28></script><script src=expenses.js?v=28></script><script src=mycomm.js?v=28></script><script src=onevoice.js?v=28></script><script src=docs.js?v=28></script><script src=team.js?v=28></script><script>document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>view(a.dataset.v));document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('nav a');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'})});if(sessionStorage.vnxt_crm&&sessionStorage.vnxt_tok)loadData().then(start).catch(()=>{});else{sessionStorage.removeItem('vnxt_crm');document.body.classList.add('lgmode')}</script></body></html>
