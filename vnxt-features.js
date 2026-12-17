@@ -354,6 +354,51 @@
   const href=questionnaireHref(q.link);
   return href||String(q.link==null?'':q.link).trim();
  }
+ function questionnaireShareSource(q){
+  if(!q)return '';
+  if(q.link!=null&&String(q.link).trim()!=='')return q.link;
+  return q.url!=null?q.url:'';
+ }
+ function isShareAbort(e){return !!(e&&e.name==='AbortError')}
+ async function copyQuestionnaireUrl(url,nav,doc){
+  if(nav&&nav.clipboard&&typeof nav.clipboard.writeText==='function'){
+   try{await nav.clipboard.writeText(url);return true}catch(e){}
+  }
+  if(!doc||typeof doc.createElement!=='function'||!doc.body||typeof doc.body.appendChild!=='function'||typeof doc.execCommand!=='function')return false;
+  const ta=doc.createElement('textarea');
+  ta.value=url;
+  if(typeof ta.setAttribute==='function')ta.setAttribute('readonly','');
+  if(ta.style){ta.style.position='fixed';ta.style.top='0';ta.style.left='-9999px'}
+  doc.body.appendChild(ta);
+  if(typeof ta.focus==='function')ta.focus();
+  if(typeof ta.select==='function')ta.select();
+  if(typeof ta.setSelectionRange==='function'){try{ta.setSelectionRange(0,String(url).length)}catch(e){}}
+  let ok=false;
+  try{ok=!!doc.execCommand('copy')}catch(e){ok=false}
+  if(typeof ta.remove==='function')ta.remove();
+  else if(ta.parentNode&&typeof ta.parentNode.removeChild==='function')ta.parentNode.removeChild(ta);
+  return ok;
+ }
+ async function shareQuestionnaire(q,env){
+  env=env||{};
+  const nav=Object.prototype.hasOwnProperty.call(env,'navigator')?env.navigator:(typeof navigator!=='undefined'?navigator:null);
+  const doc=Object.prototype.hasOwnProperty.call(env,'document')?env.document:(typeof document!=='undefined'?document:null);
+  const raw=String(questionnaireShareSource(q)??'').trim();
+  if(!raw)return {ok:false,error:'missing',toast:'No link to share'};
+  const url=questionnaireHref(raw);
+  if(!url||(url.indexOf('http://')!==0&&url.indexOf('https://')!==0))return {ok:false,error:'link',toast:'Use an http or https link.'};
+  const title=String(q&&q.title!=null?q.title:'').trim()||'Questionnaire';
+  if(nav&&typeof nav.share==='function'){
+   try{
+    await nav.share({title:title,url:url});
+    return {ok:true,method:'share'};
+   }catch(e){
+    if(isShareAbort(e))return {ok:true,method:'cancel'};
+   }
+  }
+  if(await copyQuestionnaireUrl(url,nav,doc))return {ok:true,method:'copy',toast:'Link copied to share'};
+  return {ok:false,error:'copy',toast:'Could not share the link'};
+ }
  function addQuestionnaire(list,input){
   if(!Array.isArray(list))return {ok:false,error:'missing'};
   input=input||{};
@@ -383,16 +428,18 @@
   if(i<0)return {ok:false};
   return {ok:true,removed:list.splice(i,1)[0]};
  }
+ const QUESTIONNAIRE_SHARE_ICON='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3M8 7l4-4 4 4M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/></svg>';
  function renderQuestionnaires(list){
   const rows=(list||[]).map(q=>{
    const href=questionnaireHref(q&&q.link);
    const id=esc(q&&q.id);
+   const share='<button type="button" class="btn sm qnshare" data-share="'+id+'" aria-label="Share link" title="Share link">'+QUESTIONNAIRE_SHARE_ICON+'Share</button>';
    const open=href?'<a class="btn sm qnopen" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open link</a>':'<button type="button" class="btn g sm" disabled>Open link</button>';
-   return '<tr data-id="'+id+'"><td data-l="Title"><input data-id="'+id+'" data-f="title" value="'+esc(q&&q.title||'')+'" aria-label="Title" autocomplete="off"></td><td data-l="Link"><input data-id="'+id+'" data-f="link" value="'+esc(q&&q.link||'')+'" aria-label="Link" inputmode="url" autocomplete="off"></td><td data-l="" class="qnacts">'+open+'<button type="button" class="btn g sm" data-copy="'+id+'">Copy link</button><button type="button" class="btn g sm" data-del="'+id+'">Delete</button></td></tr>';
+   return '<tr data-id="'+id+'"><td data-l="Title"><input data-id="'+id+'" data-f="title" value="'+esc(q&&q.title||'')+'" aria-label="Title" autocomplete="off"></td><td data-l="Link"><input data-id="'+id+'" data-f="link" value="'+esc(q&&q.link||'')+'" aria-label="Link" inputmode="url" autocomplete="off"></td><td data-l="" class="qnacts"><span class="qnopenrow">'+share+open+'</span><button type="button" class="btn g sm" data-copy="'+id+'">Copy link</button><button type="button" class="btn g sm" data-del="'+id+'">Delete</button></td></tr>';
   }).join('');
   return '<div class="card qncard"><div class="calbar"><h2 style="margin:0">Questionnaires</h2><span id="qnsaved"></span></div><p class="hint">Save a title and a link. Open sends http and https links to a new tab.</p><div class="qnadd"><div><label for="qn_title">Title</label><input id="qn_title" aria-label="New questionnaire title" autocomplete="off" placeholder="Discovery questionnaire"></div><div><label for="qn_link">Link</label><input id="qn_link" aria-label="New questionnaire link" inputmode="url" autocomplete="off" placeholder="https://"></div><button type="button" class="btn" id="qnadd">Add questionnaire</button></div><div class="qnwrap"><table class="qntable"><thead><tr><th>Title</th><th>Link</th><th></th></tr></thead><tbody id="qnb">'+(rows||'<tr class="qnempty"><td colspan="3">No questionnaires yet. Add a title and link to get started.</td></tr>')+'</tbody></table></div></div>';
  }
- const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetNotes,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow};
+ const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetNotes,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,shareQuestionnaire,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow};
  g.VNXTF=api;
  if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
