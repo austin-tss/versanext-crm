@@ -17,18 +17,129 @@ const tf={st:'active',reason:''};
 function targetRows(q){q=(q||'').toLowerCase();const want=tf.st=='active'?['target']:tf.st=='dead'?['dead']:['target','dead'];
  const cs=D.customers.filter(c=>mine(c)&&want.includes(acctSt(c))&&(!tf.reason||c.dead?.reason==tf.reason)&&(!q||(c.name+' '+c.contacts.map(p=>p.name).join(' ')+' '+(c.dead?.reason||'')+' '+D.deals.filter(d=>d.customerId==c.id).map(d=>dealNo(d)+' '+d.no).join(' ')).toLowerCase().includes(q))).sort((a,b)=>lastContact(b)-lastContact(a));
  return cs.map(c=>{const lc=lastContact(c),dead=acctSt(c)=='dead',ds=D.deals.filter(d=>d.customerId==c.id);return`<div class="cust ${dead?'deadrow':''}" onclick="openCust(${c.id})"><div><b>${esc(c.name)}</b><small>${esc(c.contacts.map(p=>p.name).join(', ')||'No contacts yet')}</small>${dead?`<span class=deadb>☠ ${esc(c.dead?.reason||'Dead')}</span>`:''}</div><div class=cr>${dead?`<button class="btn g sm" onclick="event.stopPropagation();revive(${c.id})">↺ Revive</button>`:`<span class="lc ${stale(lc)}">Last contact: ${ago(lc)}</span>`}<small>${ds.length} deal${ds.length==1?'':'s'}</small></div></div>`}).join('')||'<p class=hint>No targets match.</p>'}
-function strattonTargetsView(){const me=typeof ME!='undefined'?ME:null;const rows=VNXTF.targetTableRows(D.customers,me);app.innerHTML=(D.demo?'<span class=demo>DEMO DATA: sample deals only.</span>':'')+VNXTF.renderStrattonTable(rows);
- const mark=t=>{const s=$('#tgtsaved');if(s)s.textContent=t||''};
- $('#tgtadd').onclick=()=>{const c=VNXTF.newTargetRecord(uid(),(me&&me.u)||'stratton');D.customers.push(c);save();view('targets');const el=document.querySelector('#tgtb input[data-f="name"][data-id="'+c.id+'"]');if(el)el.focus()};
- document.querySelectorAll('#tgtb [data-f]').forEach(el=>{const commit=()=>{const c=custById(el.dataset.id);const r=VNXTF.applyTargetField(c,el.dataset.f,el.value,D.deals);if(!r.ok){toast(r.error==='date'?'Use a real date.':'Pick a call outcome from the list.');return}save();mark('Saved')};el.addEventListener('change',commit);if(el.dataset.f==='notes')el.addEventListener('input',commit)});
- document.querySelectorAll('#tgtb [data-del]').forEach(b=>{b.onclick=()=>{const c=custById(b.dataset.del);if(!confirm('Delete '+(c&&c.name?c.name:'this target')+'?'))return;VNXTF.deleteTarget(D.customers,+b.dataset.del);save();view('targets')}})}
+let strattonTgtMode='split',strattonMap=null,strattonMapToken=0,strattonGeoQueue=[],strattonGeoRunning=false,strattonGeoWait={},strattonLeafletPromise=null;
+function strattonRows(){return VNXTF.targetTableRows(D.customers,typeof ME!='undefined'?ME:null)}
+function loadStrattonLeaflet(){
+ if(window.L&&window.L.map)return Promise.resolve(window.L);
+ if(strattonLeafletPromise)return strattonLeafletPromise;
+ strattonLeafletPromise=new Promise((resolve,reject)=>{
+  if(!document.querySelector('link[data-vnxt-leaflet]')){
+   const link=document.createElement('link');
+   link.rel='stylesheet';link.href=VNXTF.LEAFLET_CSS;link.integrity=VNXTF.LEAFLET_CSS_SRI;link.crossOrigin='anonymous';link.setAttribute('data-vnxt-leaflet','');
+   document.head.appendChild(link);
+  }
+  const s=document.createElement('script');
+  s.src=VNXTF.LEAFLET_JS;s.integrity=VNXTF.LEAFLET_JS_SRI;s.crossOrigin='anonymous';
+  s.onload=()=>window.L&&window.L.map?resolve(window.L):(strattonLeafletPromise=null,reject(new Error('map')));
+  s.onerror=()=>{strattonLeafletPromise=null;reject(new Error('map'))};
+  document.head.appendChild(s);
+ });
+ return strattonLeafletPromise;
+}
+async function drawStrattonMap(rows){
+ const token=++strattonMapToken;
+ const card=document.querySelector('.tgtcard');
+ const note=document.getElementById('tgtmapnote');
+ if(note)note.textContent=VNXTF.targetMapNote(rows);
+ if(!card||card.getAttribute('data-map')!=='on'){if(strattonMap){strattonMap.remove();strattonMap=null}return}
+ let L;
+ try{L=await loadStrattonLeaflet()}catch(e){
+  if(token!==strattonMapToken)return;
+  const n=document.getElementById('tgtmapnote');
+  if(n)n.textContent='Map could not load. The table and CSV export still work.';
+  return;
+ }
+ if(token!==strattonMapToken||!document.getElementById('tgtmap'))return;
+ if(strattonMap){strattonMap.remove();strattonMap=null}
+ const host=document.getElementById('tgtmap');
+ strattonMap=L.map(host,{scrollWheelZoom:true});
+ L.tileLayer(VNXTF.MAP_TILES,{attribution:VNXTF.MAP_TILE_ATTR,subdomains:'abcd',maxZoom:20}).addTo(strattonMap);
+ const pins=VNXTF.targetMapPins(rows);
+ pins.forEach(p=>{L.circleMarker([p.lat,p.lng],{radius:9,color:'#1e88ff',weight:2,fillColor:p.color,fillOpacity:.95}).bindPopup(VNXTF.renderPinPopup(p)).addTo(strattonMap)});
+ const b=VNXTF.mapBounds(pins);
+ if(pins.length===1)strattonMap.setView([pins[0].lat,pins[0].lng],13);
+ else if(b)strattonMap.fitBounds([[b.south,b.west],[b.north,b.east]],{padding:[28,28],maxZoom:13});
+ else strattonMap.setView([39.5,-98.35],4);
+ setTimeout(()=>{if(strattonMap&&token===strattonMapToken)strattonMap.invalidateSize()},60);
+}
+function scheduleStrattonGeo(id){
+ clearTimeout(strattonGeoWait[id]);
+ strattonGeoWait[id]=setTimeout(()=>{
+  const c=custById(id);
+  if(!c||!VNXTF.targetNeedsGeocode(c)){drawStrattonMap(strattonRows());return}
+  const q=VNXTF.targetGeoQuery(c);
+  const hit=VNXTF.readGeoCache(localStorage,q);
+  if(hit){
+   const r=VNXTF.applyTargetGeocode(c,{lat:hit.lat,lng:hit.lng,address:q});
+   if(r.ok)save();
+   drawStrattonMap(strattonRows());
+   return;
+  }
+  strattonGeoQueue=strattonGeoQueue.filter(j=>j.id!=id);
+  strattonGeoQueue.push({id:id,q:q});
+  pumpStrattonGeo();
+ },VNXTF.GEOCODE_DEBOUNCE_MS);
+}
+async function pumpStrattonGeo(){
+ if(strattonGeoRunning)return;
+ strattonGeoRunning=true;
+ try{
+  while(strattonGeoQueue.length){
+   const job=strattonGeoQueue.shift();
+   const c=custById(job.id);
+   if(!c||VNXTF.targetGeoQuery(c)!==job.q||!VNXTF.targetNeedsGeocode(c))continue;
+   try{
+    const res=await fetch(VNXTF.NOMINATIM_SEARCH+'?format=jsonv2&limit=1&q='+encodeURIComponent(job.q),{headers:{Accept:'application/json'}});
+    const cur=custById(job.id);
+    if(!cur||VNXTF.targetGeoQuery(cur)!==job.q){}
+    else if(res.ok){
+     const data=await res.json();
+     const hit=data&&data[0];
+     if(hit&&VNXTF.validLatLng(hit.lat,hit.lon)){
+      const r=VNXTF.applyTargetGeocode(cur,{lat:hit.lat,lng:hit.lon,address:job.q});
+      if(r.ok){VNXTF.writeGeoCache(localStorage,job.q,cur.lat,cur.lng);save()}
+     }else{VNXTF.markTargetGeocodeMiss(cur,job.q);save()}
+    }
+   }catch(e){}
+   drawStrattonMap(strattonRows());
+   if(strattonGeoQueue.length)await new Promise(r=>setTimeout(r,VNXTF.GEOCODE_MIN_INTERVAL_MS));
+  }
+ }finally{strattonGeoRunning=false;if(strattonGeoQueue.length)pumpStrattonGeo()}
+}
+let strattonMapOn=false;
+function openAnsweredPrompt(c){if(!c)return;const old=document.getElementById('vmodal');if(old)old.remove();
+ document.body.insertAdjacentHTML('beforeend',VNXTF.renderAnsweredPrompt(c));
+ const close=()=>{const m=document.getElementById('vmodal');if(m)m.remove()};
+ $('#tgtskip').onclick=close;
+ $('#tgtpromote').onclick=()=>{VNXTF.promoteTarget(c);save();close();toast('Moved '+((c.name)||'target')+' to My Customers');view('targets')};
+ const form=$('#tgtfollowform'),grid=document.querySelector('.tgtactgrid');
+ $('#tgtfollow').onclick=()=>{if(grid)grid.classList.add('hide');if(form)form.classList.remove('hide');const d=$('#tgtf_date');if(d)d.focus()};
+ $('#tgtfback').onclick=()=>{if(form)form.classList.add('hide');if(grid)grid.classList.remove('hide')};
+ if(form)form.onsubmit=e=>{e.preventDefault();const r=VNXTF.commitFollowUp(D,c.id,{date:$('#tgtf_date').value,time:$('#tgtf_time').value,notes:$('#tgtf_note').value},uid());if(!r.ok){toast(r.error==='time'?'Use a real time.':'Use a real date.');return}save();close();toast('Follow-up added to the calendar')}}
+function bindStrattonSheet(me){const mark=t=>{const s=$('#tgtsaved');if(s)s.textContent=t||''};
+ const stamp=(tr,c)=>{if(!tr||!c)return;tr.dataset.id=c.id;tr.classList.remove('tgtblank');tr.classList.add('tgtfilled');tr.querySelectorAll('[data-f]').forEach(n=>{n.dataset.id=c.id});const g=tr.querySelector('.tgtgutter');if(g&&!g.querySelector('[data-del]'))g.insertAdjacentHTML('beforeend','<button type="button" class="tgtx" data-del="'+c.id+'" aria-label="Delete row">×</button>')};
+ const ensureTail=()=>{const body=document.getElementById('tgtb');if(!body)return;const trs=[...body.children];let last=-1;trs.forEach((tr,i)=>{if(tr.dataset.id)last=i});const need=VNXTF.strattonSheetSize(last+1);for(let i=trs.length;i<need;i++)body.insertAdjacentHTML('beforeend',VNXTF.renderStrattonSheetRow(null,i+1));bindNew()};
+ const bindNew=()=>{
+  document.querySelectorAll('#tgtb [data-f]').forEach(el=>{if(el.dataset.bound)return;el.dataset.bound='1';const commit=ev=>{const id=el.dataset.id;const existing=id?custById(id):null;const r=VNXTF.applySheetEdit(D.customers,existing,el.dataset.f,el.value,id||uid(),(me&&me.u)||'stratton',D.deals,D.events);if(!r.ok){toast(r.error==='date'?'Use a real date.':r.error==='time'?'Use a real time.':'Pick a call outcome from the list.');return}if(r.skipped)return;if(r.removed){const tr=el.closest('tr');if(tr){delete tr.dataset.id;tr.classList.remove('tgtfilled');tr.classList.add('tgtblank');tr.querySelectorAll('[data-f]').forEach(n=>{delete n.dataset.id});const x=tr.querySelector('[data-del]');if(x)x.remove()}save();mark('Saved');drawStrattonMap(strattonRows());return}if(r.created)stamp(el.closest('tr'),r.customer);save();mark('Saved');if(r.created){ensureTail();bindNew()}if(ev&&ev.type==='input')return;if(el.dataset.f==='address'){VNXTF.retryTargetGeocode(r.customer);scheduleStrattonGeo(r.customer.id)}if(el.dataset.f==='callOutcome'&&VNXTF.isAnsweredOutcome(r.customer.callOutcome))openAnsweredPrompt(r.customer);drawStrattonMap(strattonRows())};el.addEventListener('change',commit);if(el.dataset.f==='notes')el.addEventListener('input',commit)});
+  document.querySelectorAll('#tgtb [data-del]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.onclick=()=>{const c=custById(b.dataset.del);if(!confirm('Delete '+(c&&c.name?c.name:'this row')+'?'))return;VNXTF.deleteTarget(D.customers,+b.dataset.del||b.dataset.del);save();view('targets')}})};
+ bindNew()}
+function strattonTargetsView(){const me=typeof ME!='undefined'?ME:null;const rows=VNXTF.targetTableRows(D.customers,me);
+ document.body.classList.add('tgtfull');
+ const hydrated=VNXTF.hydrateTargetGeos(rows,window.localStorage);if(hydrated.length)save();
+ if(strattonMap){strattonMap.remove();strattonMap=null}
+ app.innerHTML=(D.demo?'<span class=demo>DEMO DATA: sample deals only.</span>':'')+VNXTF.renderStrattonTable(rows,{mapOn:strattonMapOn});
+ bindStrattonSheet(me);
+ const exp=$('#tgtexport');if(exp)exp.onclick=()=>VNXTF.downloadMyMapsCsv(strattonRows());
+ const mapBtn=$('#tgtmaptoggle');if(mapBtn)mapBtn.onclick=()=>{strattonMapOn=!strattonMapOn;const card=document.querySelector('.tgtcard');if(card)card.setAttribute('data-map',strattonMapOn?'on':'off');mapBtn.setAttribute('aria-pressed',strattonMapOn?'true':'false');mapBtn.classList.toggle('on',strattonMapOn);if(strattonMapOn)drawStrattonMap(strattonRows());else if(strattonMap){strattonMap.remove();strattonMap=null}};
+ rows.forEach(c=>{if(VNXTF.targetNeedsGeocode(c))scheduleStrattonGeo(c.id)});
+ drawStrattonMap(rows)}
 function targetsView(){if(typeof VNXTF!='undefined'&&VNXTF.targetsMode(typeof ME!='undefined'?ME:null)==='table'){strattonTargetsView();return}const n=s=>D.customers.filter(c=>mine(c)&&acctSt(c)==s).length;app.innerHTML=(D.demo?'<span class=demo>DEMO DATA: sample deals only.</span>':'')+`<div class=card><div class=calbar><h2 style="margin:0">🎯 Targets</h2><button class=btn onclick="newCust('target')">＋ Add target</button></div>
 <div class=seg style="margin:12px 0;width:max-content">${[['active','Active ('+n('target')+')'],['dead','Dead ('+n('dead')+')'],['all','All']].map(([k,l])=>`<a class="${tf.st==k?'on':''}" onclick="tf.st='${k}';view('targets')">${l}</a>`).join('')}</div>
 ${tf.st!='active'?`<select id=tfr style="margin-bottom:10px"><option value="">All reasons</option>${DEAD_R.map(r=>`<option ${tf.reason==r?'selected':''}>${r}</option>`).join('')}</select>`:''}
 <p class=hint>🎙 Try “add target Metro Gym”, “mark Harbor dead, went with competitor”, “revive Harbor”, “show dead targets”, “move Metro to my customers”.</p><input id=cq placeholder="Search targets, contacts, reasons…" style="margin:4px 0 12px"><div id=cl>${targetRows('')}</div></div>`;
  $('#cq').oninput=e=>$('#cl').innerHTML=targetRows(e.target.value);if($('#tfr'))$('#tfr').onchange=e=>{tf.reason=e.target.value;view('targets')}}
 // ---- render hooks
-const _view6=view;view=function(v){if(v=='targets'){_view6('targets');targetsView();return}_view6(v);
+const _view6=view;view=function(v){if(!(v=='targets'&&typeof VNXTF!='undefined'&&VNXTF.targetsMode(typeof ME!='undefined'?ME:null)==='table'))document.body.classList.remove('tgtfull');if(v=='targets'){_view6('targets');targetsView();return}_view6(v);
  if(v=='pipe')document.querySelectorAll('.board .deal').forEach(el=>{const d=D.deals.find(d=>d.id==+(el.getAttribute('onclick').match(/\d+/)||[])[0]);if(d&&!['Won','Lost'].includes(d.stage))el.querySelector('.dno').insertAdjacentHTML('afterend',` <span class="pb ${d.prob!=null?'set':''}" title="Close probability">${pct(d)}</span>`)})};
 const _od6=openDeal;openDeal=function(id){_od6(id);const d=D.deals.find(d=>d.id==id);if(!d)return;const ns=$('#e_nextStep');if(ns){ns.outerHTML=nextSelect('e_nextStep',d.nextStep)}
  const st=$('#e_stage');if(st){st.parentElement.insertAdjacentHTML('afterend',`<div><label>Close % <span class="pb ${d.prob!=null?'set':''}">${pct(d)}</span></label><input id=e_prob type=number min=0 max=100 inputmode=numeric value="${d.prob!=null?Math.round(d.prob*100):''}" placeholder="${Math.round((PROB[d.stage]??0)*100)} (stage default)"></div>`);
@@ -98,7 +209,7 @@ const PageVoice=(()=>{const EP=()=>{const v=window.VNXT_GEMINI_ENDPOINT||localSt
  async function done(){if(!S)return;const s=S;s.finishing=true;try{s.r.stop()}catch(e){}const tx=(s.tx+' '+(s.interim||'')).trim();S=null;const btn=CUR.btn,tip=CUR.tip,fn=CUR.fn||handle;ctl();if(!tx)return;btn&&btn.classList.add('busy');if(tip){tip.style.display='block';tip.textContent='VNXT is filling it in…'}await fn(tx);btn&&btn.classList.remove('busy');if(tip)tip.style.display='none'}
  function listen(btn,fn){CUR={btn,tip:btn.parentElement.querySelector('.pvtip'),fn};const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(S){done();return}if(!SR){const t=prompt('VNXT needs Chrome, Edge or Safari. Type what you would say:');if(t)(fn||handle)(t);return}if(typeof recOn!='undefined'&&recOn)toggleMic();
   S={tx:'',interim:'',muted:false};startRec();ctl()}
- function place(){if(!app||app.classList.contains('hide')||app.querySelector('.voice')){$('#pvbtn')?.remove();return}let h=app.querySelector('h1,h2');if(!h){const nm=document.querySelector('nav a.on')?.textContent.replace(/[^\w\s]/g,'').trim()||'';app.insertAdjacentHTML('afterbegin',`<h2 class=pvhead>${esc(nm)}</h2>`);h=app.querySelector('h2.pvhead')}if(h.querySelector('#pvbtn'))return;$('#pvbtn')?.remove();
+ function place(){if(!app||app.classList.contains('hide')||app.querySelector('.voice')){$('#pvbtn')?.remove();return}if(document.body.classList.contains('tgtfull')){$('#pvbtn')?.remove();app.querySelectorAll('h2.pvhead').forEach(n=>n.remove());return}let h=app.querySelector('h1,h2');if(!h){const nm=document.querySelector('nav a.on')?.textContent.replace(/[^\w\s]/g,'').trim()||'';app.insertAdjacentHTML('afterbegin',`<h2 class=pvhead>${esc(nm)}</h2>`);h=app.querySelector('h2.pvhead')}if(h.querySelector('#pvbtn'))return;$('#pvbtn')?.remove();
   h.insertAdjacentHTML('beforeend',`<span id=pvbtn class=pvwrap><button type=button class=pvb title="VNXT" aria-label="VNXT: fill this page or give a command">${ICON}<span>VNXT</span></button><span id=pvtip class=pvtip></span></span>`);$('#pvbtn .pvb').onclick=e=>{e.stopPropagation();listen(e.currentTarget)}}
  new MutationObserver(place).observe(app,{childList:true,subtree:false});place();
  function button(fn){const w=document.createElement('span');w.className='pvwrap';w.innerHTML=`<button type=button class=pvb title="VNXT" aria-label="VNXT">${ICON}<span>VNXT</span></button><span class=pvtip></span>`;w.firstChild.onclick=e=>{e.stopPropagation();listen(e.currentTarget,fn)};return w}
@@ -137,3 +248,15 @@ setInterval(()=>{if(!D.deals||$('#vmodal'))return;const d=D.deals.find(d=>d.stag
 if(D.deals)D.deals.forEach(d=>{if(d.stage=='Lost'&&!d.lost&&!d.askedL)d.lostSeed=1});
 const _dm9=deadModal;deadModal=function(id){_dm9(id);voiceInModal('dd_r','dd_n',DEAD_R)};
 const _od9=openDeal;openDeal=function(id){_od9(id);const d=D.deals.find(d=>d.id==id);if(d&&d.stage=='Lost'){const t=$('#app .tag');if(t)t.insertAdjacentHTML('afterend',`<p class=lostr>📉 Lost: <b>${esc(d.lost?.reason||'No reason yet')}</b>${d.lost?.note?' — '+esc(d.lost.note):''} <a class=bk onclick="lostModal(D.deals.find(x=>x.id==${id}))">${d.lost?'Edit':'Add reason'}</a></p>`)}};
+function questionnairesView(){D.questionnaires=D.questionnaires||[];if(!Array.isArray(D.questionnaires))D.questionnaires=[];
+ document.body.classList.remove('dark');
+ app.innerHTML=(D.demo?'<span class=demo>DEMO DATA: sample deals only.</span>':'')+VNXTF.renderQuestionnaires(D.questionnaires);
+ const mark=t=>{const s=$('#qnsaved');if(s)s.textContent=t||''};
+ const add=()=>{const r=VNXTF.addQuestionnaire(D.questionnaires,{id:uid(),title:$('#qn_title').value,link:$('#qn_link').value});if(!r.ok){toast(r.error==='title'?'Add a title.':'Use an http or https link.');return}save();questionnairesView();mark('Saved')};
+ $('#qnadd').onclick=add;
+ ['#qn_title','#qn_link'].forEach(sel=>{const el=$(sel);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}})});
+ document.querySelectorAll('#qnb [data-f]').forEach(el=>{el.addEventListener('change',()=>{const r=VNXTF.updateQuestionnaire(D.questionnaires,el.dataset.id,el.dataset.f,el.value);if(!r.ok){toast(r.error==='title'?'Add a title.':'Use an http or https link.');questionnairesView();return}save();if(el.dataset.f==='link'){questionnairesView();mark('Saved')}else mark('Saved')})});
+ document.querySelectorAll('#qnb [data-copy]').forEach(b=>{b.onclick=async()=>{const q=D.questionnaires.find(item=>item&&item.id==b.dataset.copy);const text=VNXTF.questionnaireCopyValue(q);if(!text){toast('No link to copy');return}try{if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(text);else{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}toast('Link copied')}catch(e){toast('Could not copy the link')}}});
+ document.querySelectorAll('#qnb [data-del]').forEach(b=>{b.onclick=()=>{const q=D.questionnaires.find(item=>item&&item.id==b.dataset.del);if(!confirm('Delete '+(q&&q.title?q.title:'this questionnaire')+'?'))return;VNXTF.deleteQuestionnaire(D.questionnaires,b.dataset.del);save();questionnairesView()}});
+ scrollTo(0,0)}
+const _viewQn=view;view=function(v){if(v=='questionnaires'){_viewQn('questionnaires');questionnairesView();return}_viewQn(v)};
