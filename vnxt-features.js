@@ -41,7 +41,7 @@
    return false;
   });
  }
- function newTargetRecord(id,owner){return {id:id,name:'',manager:'',phone:'',email:'',address:'',contacts:[],log:[],status:'target',owner:owner||'stratton',dateTalked:'',callOutcome:'',notes:''}}
+ function newTargetRecord(id,owner){return {id:id,name:'',manager:'',phone:'',email:'',address:'',contacts:[],log:[],status:'target',owner:owner||'stratton',dateTalked:'',dateTalked2:'',dateTalked3:'',callOutcome:'',notes:''}}
  function newCustomerRecord(id,owner){return {id:id,name:'',manager:'',phone:'',email:'',address:'',contacts:[],log:[],status:'customer',owner:owner||''}}
  function addCustomerFlow(st){st=st||'customer';return st==='customer'?{kind:'form',prompt:false}:{kind:'prompt',prompt:true,label:'Target (company) name?'}}
  function beginAddCustomer(D,st,id,owner){
@@ -80,30 +80,33 @@
   else if(field==='address'){c.address=v.trim()}
   else if(field==='phone'){c.phone=v.trim();if(c.contacts&&c.contacts[0])c.contacts[0].phone=c.phone}
   else if(field==='email'){c.email=v.trim();if(c.contacts&&c.contacts[0])c.contacts[0].email=c.email}
-  else if(field==='dateTalked'){const d=v.trim();if(d&&!validDate(d))return {ok:false,error:'date'};c.dateTalked=d}
+  else if(field==='dateTalked'||field==='dateTalked2'||field==='dateTalked3'){const d=v.trim();if(d&&!validDate(d))return {ok:false,error:'date'};c[field]=d}
   else if(field==='callOutcome'){const o=v.trim();if(o&&CALL_OUTCOMES.indexOf(o)<0&&o!==(c.callOutcome||''))return {ok:false,error:'outcome'};c.callOutcome=o}
   else if(field==='notes'){c.notes=v.replace(/\r\n/g,'\n')}
+  else if(isExtraField(field)){if(!c.extra||typeof c.extra!=='object'||Array.isArray(c.extra))c.extra={};c.extra[field]=v.trim()}
   else return {ok:false,error:'field'};
   return {ok:true,customer:c};
  }
  function deleteTarget(customers,id){const i=(customers||[]).findIndex(c=>c&&c.id==id);if(i<0)return {ok:false};const removed=customers.splice(i,1)[0];return {ok:true,removed:removed}}
  function targetRowIsEmpty(c,events){
   if(!c)return true;
-  const blank=!String(c.name||'').trim()&&!String(targetManager(c)||'').trim()&&!targetGeoQuery(c)&&!String(targetPhone(c)||'').trim()&&!String(targetEmail(c)||'').trim()&&!String(c.dateTalked||'').trim()&&!String(c.callOutcome||'').trim()&&!String(targetNotes(c)||'').trim();
+  const blank=!String(c.name||'').trim()&&!String(targetManager(c)||'').trim()&&!targetGeoQuery(c)&&!String(targetPhone(c)||'').trim()&&!String(targetEmail(c)||'').trim()&&!String(c.dateTalked||'').trim()&&!String(c.dateTalked2||'').trim()&&!String(c.dateTalked3||'').trim()&&!String(c.callOutcome||'').trim()&&!String(targetNotes(c)||'').trim()&&extraIsBlank(c);
   if(!blank)return false;
+  if(c.anchor)return false;
   return !(events||[]).some(e=>e&&e.customerId==c.id);
  }
  const SHEET_MIN_ROWS=30;
  const SHEET_TAIL_BLANKS=8;
  function strattonSheetSize(count){count=count|0;if(count<0)count=0;return Math.max(SHEET_MIN_ROWS,count+SHEET_TAIL_BLANKS)}
  function padStrattonSheet(rows){const list=(rows||[]).slice();const n=strattonSheetSize(list.length);while(list.length<n)list.push(null);return list}
- function applySheetEdit(customers,existing,field,value,id,owner,deals,events){
+ function applySheetEdit(customers,existing,field,value,id,owner,deals,events,rowOrder){
   if(!Array.isArray(customers))return {ok:false,error:'missing'};
   if(!existing){
    const probe=newTargetRecord(id,owner);
    const trial=applyTargetField(probe,field,value,deals);
    if(!trial.ok)return trial;
    if(targetRowIsEmpty(probe,events))return {ok:true,skipped:true};
+   if(typeof rowOrder==='number'&&Number.isFinite(rowOrder))probe.rowOrder=rowOrder;
    customers.push(probe);
    return {ok:true,customer:probe,created:true};
   }
@@ -143,20 +146,58 @@
   return `<div id="vmodal" class="vmodal" role="dialog" aria-modal="true" aria-label="Answered call"><div class="vm tgtact"><h2>Answered · ${name}</h2><p>Schedule a follow-up, move them to ${label}, or just keep the outcome.</p><div class="tgtactgrid"><button type="button" class="btn" id="tgtfollow">Schedule Follow-Up</button><button type="button" class="btn" id="tgtpromote">Move to ${label}</button><button type="button" class="btn g" id="tgtskip">Skip / Just Save</button></div><form id="tgtfollowform" class="tgtfollow hide"><label for="tgtf_date">Date</label><input id="tgtf_date" type="date"><label for="tgtf_time">Time <span>optional</span></label><input id="tgtf_time" type="time"><label for="tgtf_note">Note <span>optional</span></label><textarea id="tgtf_note" rows="2"></textarea><button type="submit" class="btn" id="tgtfsave">Save follow-up</button> <button type="button" class="btn g" id="tgtfback">Back</button></form></div></div>`;
  }
  function outcomeOptions(current){const o=[''].concat(CALL_OUTCOMES);if(current&&o.indexOf(current)<0)o.push(current);return o}
- function renderStrattonSheetRow(c,n){
+ const SHEET_BUILTIN=[
+  {id:'name',label:'Company Name',kind:'text',locked:true},
+  {id:'manager',label:'Manager',kind:'text'},
+  {id:'address',label:'Address',kind:'text',cls:'tgtaddr'},
+  {id:'phone',label:'Phone',kind:'tel'},
+  {id:'email',label:'Email',kind:'email'},
+  {id:'dateTalked',label:'Date Talked',kind:'date',cls:'tgtdate'},
+  {id:'dateTalked2',label:'Date Talked 2',kind:'date',cls:'tgtdate'},
+  {id:'dateTalked3',label:'Date Talked 3',kind:'date',cls:'tgtdate'},
+  {id:'callOutcome',label:'Call Outcome',kind:'outcome'},
+  {id:'notes',label:'Notes',kind:'notes',cls:'tgtnotes'}
+ ];
+ function isExtraField(field){return /^x[a-z0-9]+$/i.test(String(field||''))}
+ function extraIsBlank(c){const x=c&&c.extra;if(!x||typeof x!=='object'||Array.isArray(x))return true;return !Object.keys(x).some(k=>String(x[k]||'').trim())}
+ function hasRowOrder(c){return !!(c&&typeof c.rowOrder==='number'&&Number.isFinite(c.rowOrder))}
+ function sheetHiddenSet(book){const raw=book&&book.targetHiddenCols;const ids=Array.isArray(raw)?raw:[];const set={};ids.forEach(id=>{if(id&&id!=='name'&&id!=='#')set[String(id)]=1});return set}
+ function sheetCustomColumns(book){const list=book&&Array.isArray(book.targetColumns)?book.targetColumns:[];const out=[],seen={};list.forEach(col=>{if(!col||col.id==null||seen[col.id])return;const label=String(col.label==null?'':col.label).trim();if(!label||!isExtraField(col.id))return;seen[col.id]=1;out.push({id:String(col.id),label:label,kind:'text',custom:true})});return out}
+ function sheetColumns(book){const hidden=sheetHiddenSet(book);return SHEET_BUILTIN.filter(c=>c.locked||!hidden[c.id]).map(c=>Object.assign({},c)).concat(sheetCustomColumns(book))}
+ function readSheetField(c,field){if(!c||!field)return '';if(isExtraField(field))return c.extra&&c.extra[field]!=null?String(c.extra[field]):'';if(field==='name')return c.name||'';if(field==='manager')return targetManager(c);if(field==='address')return targetAddress(c);if(field==='phone')return targetPhone(c);if(field==='email')return targetEmail(c);if(field==='notes')return targetNotes(c);return c[field]!=null?String(c[field]):''}
+ function orderedTargetRows(rows){const indexed=(rows||[]).map((c,i)=>({c:c,i:i})).filter(x=>x.c);if(!indexed.some(x=>hasRowOrder(x.c)))return (rows||[]).slice();return indexed.sort((a,b)=>{const ao=hasRowOrder(a.c)?a.c.rowOrder:(a.i+1)*1024;const bo=hasRowOrder(b.c)?b.c.rowOrder:(b.i+1)*1024;return ao-bo||a.i-b.i}).map(x=>x.c)}
+ function stampRowOrders(rows){const ordered=orderedTargetRows(rows).filter(Boolean);ordered.forEach((c,i)=>{if(!hasRowOrder(c))c.rowOrder=(i+1)*1024});return ordered}
+ function orderBetween(prev,next){if(prev==null&&next==null)return 1024;if(prev==null)return next-1024;if(next==null)return prev+1024;return (prev+next)/2}
+ function orderForNewRow(rows,visualIndex){const ordered=stampRowOrders(rows);let at=visualIndex|0;if(at<0)at=0;if(at>ordered.length)at=ordered.length;const prev=at>0?ordered[at-1].rowOrder:null;const next=at<ordered.length?ordered[at].rowOrder:null;return orderBetween(prev,next)}
+ function insertSheetRow(customers,rows,index,where,id,owner){if(!Array.isArray(customers))return {ok:false,error:'missing'};const ordered=stampRowOrders(rows);let at=index|0;if(at<0)at=0;if(where==='below')at+=1;if(at>ordered.length)at=ordered.length;const prev=at>0?ordered[at-1].rowOrder:null;const next=at<ordered.length?ordered[at].rowOrder:null;const rec=newTargetRecord(id,owner||'stratton');rec.rowOrder=orderBetween(prev,next);rec.anchor=true;customers.push(rec);return {ok:true,customer:rec,created:true}}
+ function appendSheetRow(customers,rows,id,owner){const ordered=orderedTargetRows(rows).filter(Boolean);return insertSheetRow(customers,ordered,ordered.length,'above',id,owner)}
+ function deleteSheetRow(customers,id){const i=(customers||[]).findIndex(c=>c&&c.id==id);if(i<0)return {ok:false,error:'missing'};const removed=customers.splice(i,1)[0];return {ok:true,removed:removed,undo:{type:'row',index:i,customer:removed}}}
+ function addTargetColumn(book,label,id){if(!book||typeof book!=='object')return {ok:false,error:'missing'};const name=String(label==null?'':label).trim();if(!name)return {ok:false,error:'name'};let colId=String(id==null?'':id).trim();if(!colId)colId='x'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36);if(!isExtraField(colId))return {ok:false,error:'id'};if(!Array.isArray(book.targetColumns))book.targetColumns=[];if(book.targetColumns.some(c=>c&&String(c.id)===colId))return {ok:false,error:'id'};const column={id:colId,label:name};book.targetColumns.push(column);return {ok:true,column:column}}
+ function deleteSheetColumn(book,colId){if(!book||typeof book!=='object')return {ok:false,error:'missing'};const id=String(colId||'');if(!id||id==='name'||id==='#')return {ok:false,error:'locked'};const builtin=SHEET_BUILTIN.find(c=>c.id===id);if(builtin){if(builtin.locked)return {ok:false,error:'locked'};if(!Array.isArray(book.targetHiddenCols))book.targetHiddenCols=[];if(book.targetHiddenCols.indexOf(id)<0)book.targetHiddenCols.push(id);return {ok:true,hidden:true,undo:{type:'unhide',id:id}}}const cols=Array.isArray(book.targetColumns)?book.targetColumns:[];const i=cols.findIndex(c=>c&&String(c.id)===id);if(i<0)return {ok:false,error:'missing'};const column=cols.splice(i,1)[0];return {ok:true,removed:column,undo:{type:'column',index:i,column:column}}}
+ function restoreSheetColumn(book,colId){if(!book||typeof book!=='object')return {ok:false,error:'missing'};const id=String(colId||'');const cols=Array.isArray(book.targetHiddenCols)?book.targetHiddenCols:[];const i=cols.indexOf(id);if(i<0)return {ok:false,error:'missing'};cols.splice(i,1);book.targetHiddenCols=cols;return {ok:true}}
+ function undoMove(customers,undo){const dest=undo.dest,src=undo.src;if(dest&&dest.created)deleteTarget(customers,dest.id);else if(dest){const row=(customers||[]).find(c=>c&&c.id==dest.id);if(row)applyTargetField(row,dest.field,dest.value,[])}if(src&&src.removed&&src.customer)customers.push(src.customer);else if(src&&!src.removed){const row=(customers||[]).find(c=>c&&c.id==src.id);if(row)applyTargetField(row,src.field,src.value,[])}return {ok:true}}
+ function undoSheetAction(book,customers,undo){if(!undo)return {ok:false,error:'missing'};if(undo.type==='unhide')return restoreSheetColumn(book,undo.id);if(undo.type==='column'){if(!book||typeof book!=='object')return {ok:false,error:'missing'};if(!Array.isArray(book.targetColumns))book.targetColumns=[];const at=Math.max(0,Math.min(undo.index|0,book.targetColumns.length));book.targetColumns.splice(at,0,undo.column);return {ok:true,column:undo.column}}if(undo.type==='row'){if(!Array.isArray(customers))return {ok:false,error:'missing'};const at=Math.max(0,Math.min(undo.index|0,customers.length));customers.splice(at,0,undo.customer);return {ok:true,customer:undo.customer}}if(undo.type==='move')return undoMove(customers,undo);return {ok:false,error:'undo'}}
+ function moveSheetCell(customers,src,srcField,dest,destField,spec){spec=spec||{};if(!Array.isArray(customers))return {ok:false,error:'missing'};if(!srcField||!destField)return {ok:false,error:'field'};if((srcField==='callOutcome'||destField==='callOutcome')&&srcField!==destField)return {ok:false,error:'outcome'};if(src&&dest&&src.id!=null&&dest.id!=null&&src.id==dest.id&&srcField===destField)return {ok:true,skipped:true};const srcVal=readSheetField(src,srcField);if(!String(srcVal).trim())return {ok:true,skipped:true};const destVal=readSheetField(dest,destField);const srcSnap=src?JSON.parse(JSON.stringify(src)):null;const owner=spec.owner||'stratton';const deals=spec.deals||[];const events=spec.events||[];let destRow=dest,created=false;if(!destRow){const made=applySheetEdit(customers,null,destField,srcVal,spec.destId,owner,deals,events,spec.rowOrder);if(!made.ok)return made;if(made.skipped)return {ok:true,skipped:true};destRow=made.customer;created=true}else{const set=applyTargetField(destRow,destField,srcVal,deals);if(!set.ok)return set}let removed=false;if(src&&src!==destRow){const clr=applySheetEdit(customers,src,srcField,'',src.id,owner,deals,events);if(!clr.ok){if(created)deleteTarget(customers,destRow.id);else applyTargetField(dest,destField,destVal,deals);return clr}removed=!!clr.removed}else if(src&&src===destRow&&srcField!==destField){applyTargetField(src,srcField,'',deals);if(targetRowIsEmpty(src,events)){deleteTarget(customers,src.id);removed=true}}return {ok:true,customer:destRow,created:created,removed:removed,undo:{type:'move',src:srcSnap?{id:srcSnap.id,field:srcField,value:srcVal,removed:removed,customer:removed?srcSnap:null}:null,dest:{id:destRow.id,field:destField,value:destVal,created:created}}}}
+ function renderSheetCell(c,col,idAttr,blank){const label=col.label;const val=blank?'':readSheetField(c,col.custom?col.id:col.id);const cls=col.cls?` class="${col.cls}"`:'';let inner;if(col.kind==='outcome'){const oc=blank?'':(c.callOutcome||'');const sel=outcomeOptions(oc).map(o=>`<option value="${esc(o)}"${o===oc?' selected':''}>${o?esc(o):'—'}</option>`).join('');inner=`<select${idAttr} data-f="callOutcome" aria-label="Call Outcome">${sel}</select>`}else if(col.kind==='notes'){inner=`<textarea${idAttr} data-f="notes" class="tgtnote" rows="1" aria-label="Notes" autocomplete="off">${esc(blank?'':targetNotes(c))}</textarea>`}else if(col.kind==='date'){inner=`<input${idAttr} data-f="${col.id}" type="date" value="${esc(val)}" aria-label="${esc(label)}">`}else if(col.kind==='tel'){inner=`<input${idAttr} data-f="phone" type="tel" value="${esc(val)}" aria-label="Phone" autocomplete="off">`}else if(col.kind==='email'){inner=`<input${idAttr} data-f="email" type="email" value="${esc(val)}" aria-label="Email" autocomplete="off">`}else inner=`<input${idAttr} data-f="${esc(col.id)}" value="${esc(val)}" aria-label="${esc(label)}" autocomplete="off">`;return `<td${cls} data-l="${esc(label)}">${inner}</td>`}
+ function renderSheetHeader(col){const cls=col.cls?` class="${col.cls}"`:'';const x=col.locked?'':`<button type="button" class="tgtx" data-colx="${esc(col.id)}" aria-label="Delete ${esc(col.label)} column">×</button>`;return `<th${cls} data-col="${esc(col.id)}">${esc(col.label)}${x}</th>`}
+ function renderColumnMenu(book){const hidden=SHEET_BUILTIN.filter(c=>!c.locked&&sheetHiddenSet(book)[c.id]);const items=hidden.length?hidden.map(c=>`<button type="button" data-restore="${esc(c.id)}">Show ${esc(c.label)}</button>`).join(''):'<p>No hidden columns.</p>';return `<span class="tgtcolmenu"><button type="button" class="btn g sm" id="tgtcols" aria-expanded="false" aria-haspopup="true">Columns</button><span id="tgtcolpop" class="tgtcolpop" hidden>${items}</span></span>`}
+ function renderStrattonSheetRow(c,n,columns){
   const blank=!c;
   const id=blank?'':c.id;
   const idAttr=blank?'':` data-id="${esc(id)}"`;
-  const oc=blank?'':(c.callOutcome||'');
-  const sel=outcomeOptions(oc).map(o=>`<option value="${esc(o)}"${o===oc?' selected':''}>${o?esc(o):'—'}</option>`).join('');
+  const cols=columns||sheetColumns();
+  const ins=`<button type="button" class="tgtx tgtins" data-ins="above" aria-label="Insert row above ${n}">↑</button><button type="button" class="tgtx tgtins" data-ins="below" aria-label="Insert row below ${n}">↓</button>`;
   const del=blank?'':`<button type="button" class="tgtx" data-del="${esc(id)}" aria-label="Delete row ${n}">×</button>`;
-  return `<tr data-row="${n}" class="${blank?'tgtblank':'tgtfilled'}"${idAttr}><td class="tgtgutter" data-l="#"><span class="tgtnum">${n}</span>${del}</td><td data-l="Company Name"><input${idAttr} data-f="name" value="${esc(blank?'':(c.name||''))}" aria-label="Company Name" autocomplete="off"></td><td data-l="Manager"><input${idAttr} data-f="manager" value="${esc(blank?'':targetManager(c))}" aria-label="Manager" autocomplete="off"></td><td class="tgtaddr" data-l="Address"><input${idAttr} data-f="address" value="${esc(blank?'':targetAddress(c))}" aria-label="Address" autocomplete="off"></td><td data-l="Phone"><input${idAttr} data-f="phone" type="tel" value="${esc(blank?'':targetPhone(c))}" aria-label="Phone" autocomplete="off"></td><td data-l="Email"><input${idAttr} data-f="email" type="email" value="${esc(blank?'':targetEmail(c))}" aria-label="Email" autocomplete="off"></td><td data-l="Date Talked"><input${idAttr} data-f="dateTalked" type="date" value="${esc(blank?'':(c.dateTalked||''))}" aria-label="Date Talked"></td><td data-l="Call Outcome"><select${idAttr} data-f="callOutcome" aria-label="Call Outcome">${sel}</select></td><td class="tgtnotes" data-l="Notes"><textarea${idAttr} data-f="notes" class="tgtnote" rows="1" aria-label="Notes" autocomplete="off">${esc(blank?'':targetNotes(c))}</textarea></td></tr>`;
+  const cells=cols.map(col=>renderSheetCell(c,col,idAttr,blank)).join('');
+  return `<tr data-row="${n}" class="${blank?'tgtblank':'tgtfilled'}"${idAttr}><td class="tgtgutter" data-l="#"><span class="tgtnum">${n}</span><span class="tgtacts">${ins}${del}</span></td>${cells}</tr>`;
  }
  function renderStrattonTable(rows,opts){
   opts=opts||{};
   const on=!!opts.mapOn;
-  const body=padStrattonSheet(rows).map((c,i)=>renderStrattonSheetRow(c,i+1)).join('');
-  return `<div class="tgtcard" data-map="${on?'on':'off'}"><div class="tgttools"><button type="button" class="btn g sm${on?' on':''}" id="tgtmaptoggle" aria-pressed="${on?'true':'false'}">Map</button><span id="tgtsaved"></span><button type="button" class="btn sm" id="tgtexport">Export for Google My Maps (CSV)</button></div><div id="tgtmapwrap" class="tgtmapwrap"><div id="tgtmap" class="tgtmap" role="region" aria-label="Target map"></div>${renderMapLegend()}<p id="tgtmapnote" class="hint"></p></div><div class="tgtwrap"><table class="tgtable"><thead><tr><th class="tgtgutter">#</th><th>Company Name</th><th>Manager</th><th class="tgtaddr">Address</th><th>Phone</th><th>Email</th><th>Date Talked</th><th>Call Outcome</th><th class="tgtnotes">Notes</th></tr></thead><tbody id="tgtb">${body}</tbody></table></div></div>`;
+  const columns=sheetColumns(opts);
+  const body=padStrattonSheet(orderedTargetRows(rows).filter(Boolean)).map((c,i)=>renderStrattonSheetRow(c,i+1,columns)).join('');
+  const head=columns.map(renderSheetHeader).join('');
+  return `<div class="tgtcard" data-map="${on?'on':'off'}"><div class="tgttools"><button type="button" class="btn g sm${on?' on':''}" id="tgtmaptoggle" aria-pressed="${on?'true':'false'}">Map</button><button type="button" class="btn sm" id="tgtcoladd">+ Column</button><button type="button" class="btn sm" id="tgtrowadd">+ Row</button><button type="button" class="btn g sm" id="tgtmove" aria-pressed="false">Move</button>${renderColumnMenu(opts)}<span id="tgtsaved"></span><button type="button" class="btn sm" id="tgtexport">Export for Google My Maps (CSV)</button></div><div id="tgtmapwrap" class="tgtmapwrap"><div id="tgtmap" class="tgtmap" role="region" aria-label="Target map"></div>${renderMapLegend()}<p id="tgtmapnote" class="hint"></p></div><div class="tgtwrap"><table class="tgtable"><thead><tr><th class="tgtgutter">#</th>${head}</tr></thead><tbody id="tgtb">${body}</tbody></table></div></div>`;
  }
  function buildDemoEvent(customer,input,id){
   input=input||{};
@@ -207,17 +248,19 @@
   "Didn't answer":'#5c6770'
  };
  function csvCell(value){const s=value==null?'':String(value);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
- function targetsToMyMapsCsv(rows){
-  const headers=['Company Name','Manager','Address','Phone','Email','Date Talked','Call Outcome','Notes'];
+ function targetsToMyMapsCsv(rows,book){
+  const custom=sheetCustomColumns(book);
+  const headers=['Company Name','Manager','Address','Phone','Email','Date Talked','Date Talked 2','Date Talked 3','Call Outcome','Notes'].concat(custom.map(c=>c.label));
   const lines=[headers.join(',')];
   (rows||[]).forEach(c=>{
    if(!c)return;
-   lines.push([c.name||'',targetManager(c),targetAddress(c),targetPhone(c),targetEmail(c),c.dateTalked||'',c.callOutcome||'',targetNotes(c)].map(csvCell).join(','));
+   const cells=[c.name||'',targetManager(c),targetAddress(c),targetPhone(c),targetEmail(c),c.dateTalked||'',c.dateTalked2||'',c.dateTalked3||'',c.callOutcome||'',targetNotes(c)].concat(custom.map(col=>readSheetField(c,col.id)));
+   lines.push(cells.map(csvCell).join(','));
   });
   return lines.join('\r\n')+'\r\n';
  }
- function downloadMyMapsCsv(rows){
-  const csv=targetsToMyMapsCsv(rows);
+ function downloadMyMapsCsv(rows,book){
+  const csv=targetsToMyMapsCsv(rows,book);
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');
   const url=URL.createObjectURL(blob);
@@ -309,7 +352,7 @@
  }
  function targetMapPins(rows){
   return classifyTargetsForMap(rows).ready.map(c=>{
-   const pin={id:c.id,lat:Number(c.lat),lng:Number(c.lng),color:pinColor(c.callOutcome||''),name:c.name||'',manager:targetManager(c),address:targetGeoQuery(c),phone:targetPhone(c),outcome:c.callOutcome||'',notes:targetNotes(c)};
+   const pin={id:c.id,lat:Number(c.lat),lng:Number(c.lng),color:pinColor(c.callOutcome||''),name:c.name||'',manager:targetManager(c),address:targetGeoQuery(c),phone:targetPhone(c),outcome:c.callOutcome||'',notes:targetNotes(c),dateTalked2:c.dateTalked2||'',dateTalked3:c.dateTalked3||''};
    pin.mapsUrl=googleMapsUrl(pin);
    return pin;
   });
@@ -338,7 +381,8 @@
   const line=(label,val)=>{const s=val==null?'':String(val);return '<p><span>'+esc(label)+'</span>'+(s?esc(s).replace(/\n/g,'<br>'):'—')+'</p>'};
   const href=pin.mapsUrl||googleMapsUrl(pin);
   const mgr=String(pin.manager==null?'':pin.manager).trim();
-  return '<div class="tgtpop"><p class="tgtpopname">'+esc(pin.name||'Untitled target')+'</p>'+(mgr?line('Manager',mgr):'')+line('Address',pin.address)+line('Phone',pin.phone)+line('Call Outcome',pin.outcome)+line('Notes',pin.notes)+(href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>':'')+'</div>';
+  const talked=(key,label)=>{const s=String(pin[key]==null?'':pin[key]).trim();return s?line(label,s):''};
+  return '<div class="tgtpop"><p class="tgtpopname">'+esc(pin.name||'Untitled target')+'</p>'+(mgr?line('Manager',mgr):'')+line('Address',pin.address)+line('Phone',pin.phone)+talked('dateTalked2','Date Talked 2')+talked('dateTalked3','Date Talked 3')+line('Call Outcome',pin.outcome)+line('Notes',pin.notes)+(href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>':'')+'</div>';
  }
  function renderMapLegend(){
   const items=CALL_OUTCOMES.map(o=>'<span><i style="background:'+pinColor(o)+'"></i>'+esc(o)+'</span>').join('');
@@ -447,7 +491,7 @@
   }).join('');
   return '<div class="card qncard"><div class="calbar"><h2 style="margin:0">Questionnaires</h2><span id="qnsaved"></span></div><p class="hint">Save a title and a link. Open sends http and https links to a new tab.</p><div class="qnadd"><div><label for="qn_title">Title</label><input id="qn_title" aria-label="New questionnaire title" autocomplete="off" placeholder="Discovery questionnaire"></div><div><label for="qn_link">Link</label><input id="qn_link" aria-label="New questionnaire link" inputmode="url" autocomplete="off" placeholder="https://"></div><button type="button" class="btn" id="qnadd">Add questionnaire</button></div><div class="qnwrap"><table class="qntable"><thead><tr><th>Title</th><th>Link</th><th></th></tr></thead><tbody id="qnb">'+(rows||'<tr class="qnempty"><td colspan="3">No questionnaires yet. Add a title and link to get started.</td></tr>')+'</tbody></table></div></div>';
  }
- const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetManager,targetNotes,accountPeopleLabel,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,shareQuestionnaire,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow};
+ const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetManager,targetNotes,accountPeopleLabel,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,shareQuestionnaire,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow,SHEET_BUILTIN,isExtraField,sheetColumns,sheetCustomColumns,orderedTargetRows,stampRowOrders,orderForNewRow,insertSheetRow,appendSheetRow,deleteSheetRow,addTargetColumn,deleteSheetColumn,restoreSheetColumn,undoSheetAction,moveSheetCell,readSheetField};
  g.VNXTF=api;
  if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
