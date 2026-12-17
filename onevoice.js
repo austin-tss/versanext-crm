@@ -55,7 +55,7 @@ async function drawStrattonMap(rows){
  strattonMap=L.map(host,{scrollWheelZoom:true});
  L.tileLayer(VNXTF.MAP_TILES,{attribution:VNXTF.MAP_TILE_ATTR,subdomains:'abcd',maxZoom:20}).addTo(strattonMap);
  const pins=VNXTF.targetMapPins(rows);
- pins.forEach(p=>{L.circleMarker([p.lat,p.lng],{radius:9,color:'#1e88ff',weight:2,fillColor:p.color,fillOpacity:.95}).bindPopup(VNXTF.renderPinPopup(p)).addTo(strattonMap)});
+ pins.forEach(p=>{const mapEl=document.getElementById('tgtmap');const maxHeight=Math.max(120,(mapEl?mapEl.clientHeight:200)-56);L.circleMarker([p.lat,p.lng],{radius:9,color:'#1e88ff',weight:2,fillColor:p.color,fillOpacity:.95}).bindPopup(VNXTF.renderPinPopup(p),{maxWidth:280,maxHeight:maxHeight}).addTo(strattonMap)});
  const b=VNXTF.mapBounds(pins);
  if(pins.length===1)strattonMap.setView([pins[0].lat,pins[0].lng],13);
  else if(b)strattonMap.fitBounds([[b.south,b.west],[b.north,b.east]],{padding:[28,28],maxZoom:13});

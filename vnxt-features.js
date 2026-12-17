@@ -41,7 +41,7 @@
    return false;
   });
  }
- function newTargetRecord(id,owner){return {id:id,name:'',manager:'',phone:'',email:'',address:'',contacts:[],log:[],status:'target',owner:owner||'stratton',dateTalked:'',callOutcome:'',notes:''}}
+ function newTargetRecord(id,owner){return {id:id,name:'',manager:'',phone:'',email:'',address:'',contacts:[],log:[],status:'target',owner:owner||'stratton',dateTalked:'',dateTalked2:'',dateTalked3:'',callOutcome:'',notes:''}}
  function newCustomerRecord(id,owner){return {id:id,name:'',manager:'',phone:'',email:'',address:'',contacts:[],log:[],status:'customer',owner:owner||''}}
  function addCustomerFlow(st){st=st||'customer';return st==='customer'?{kind:'form',prompt:false}:{kind:'prompt',prompt:true,label:'Target (company) name?'}}
  function beginAddCustomer(D,st,id,owner){
@@ -80,7 +80,7 @@
   else if(field==='address'){c.address=v.trim()}
   else if(field==='phone'){c.phone=v.trim();if(c.contacts&&c.contacts[0])c.contacts[0].phone=c.phone}
   else if(field==='email'){c.email=v.trim();if(c.contacts&&c.contacts[0])c.contacts[0].email=c.email}
-  else if(field==='dateTalked'){const d=v.trim();if(d&&!validDate(d))return {ok:false,error:'date'};c.dateTalked=d}
+  else if(field==='dateTalked'||field==='dateTalked2'||field==='dateTalked3'){const d=v.trim();if(d&&!validDate(d))return {ok:false,error:'date'};c[field]=d}
   else if(field==='callOutcome'){const o=v.trim();if(o&&CALL_OUTCOMES.indexOf(o)<0&&o!==(c.callOutcome||''))return {ok:false,error:'outcome'};c.callOutcome=o}
   else if(field==='notes'){c.notes=v.replace(/\r\n/g,'\n')}
   else return {ok:false,error:'field'};
@@ -89,7 +89,7 @@
  function deleteTarget(customers,id){const i=(customers||[]).findIndex(c=>c&&c.id==id);if(i<0)return {ok:false};const removed=customers.splice(i,1)[0];return {ok:true,removed:removed}}
  function targetRowIsEmpty(c,events){
   if(!c)return true;
-  const blank=!String(c.name||'').trim()&&!String(targetManager(c)||'').trim()&&!targetGeoQuery(c)&&!String(targetPhone(c)||'').trim()&&!String(targetEmail(c)||'').trim()&&!String(c.dateTalked||'').trim()&&!String(c.callOutcome||'').trim()&&!String(targetNotes(c)||'').trim();
+  const blank=!String(c.name||'').trim()&&!String(targetManager(c)||'').trim()&&!targetGeoQuery(c)&&!String(targetPhone(c)||'').trim()&&!String(targetEmail(c)||'').trim()&&!String(c.dateTalked||'').trim()&&!String(c.dateTalked2||'').trim()&&!String(c.dateTalked3||'').trim()&&!String(c.callOutcome||'').trim()&&!String(targetNotes(c)||'').trim();
   if(!blank)return false;
   return !(events||[]).some(e=>e&&e.customerId==c.id);
  }
@@ -150,13 +150,13 @@
   const oc=blank?'':(c.callOutcome||'');
   const sel=outcomeOptions(oc).map(o=>`<option value="${esc(o)}"${o===oc?' selected':''}>${o?esc(o):'—'}</option>`).join('');
   const del=blank?'':`<button type="button" class="tgtx" data-del="${esc(id)}" aria-label="Delete row ${n}">×</button>`;
-  return `<tr data-row="${n}" class="${blank?'tgtblank':'tgtfilled'}"${idAttr}><td class="tgtgutter" data-l="#"><span class="tgtnum">${n}</span>${del}</td><td data-l="Company Name"><input${idAttr} data-f="name" value="${esc(blank?'':(c.name||''))}" aria-label="Company Name" autocomplete="off"></td><td data-l="Manager"><input${idAttr} data-f="manager" value="${esc(blank?'':targetManager(c))}" aria-label="Manager" autocomplete="off"></td><td class="tgtaddr" data-l="Address"><input${idAttr} data-f="address" value="${esc(blank?'':targetAddress(c))}" aria-label="Address" autocomplete="off"></td><td data-l="Phone"><input${idAttr} data-f="phone" type="tel" value="${esc(blank?'':targetPhone(c))}" aria-label="Phone" autocomplete="off"></td><td data-l="Email"><input${idAttr} data-f="email" type="email" value="${esc(blank?'':targetEmail(c))}" aria-label="Email" autocomplete="off"></td><td data-l="Date Talked"><input${idAttr} data-f="dateTalked" type="date" value="${esc(blank?'':(c.dateTalked||''))}" aria-label="Date Talked"></td><td data-l="Call Outcome"><select${idAttr} data-f="callOutcome" aria-label="Call Outcome">${sel}</select></td><td class="tgtnotes" data-l="Notes"><textarea${idAttr} data-f="notes" class="tgtnote" rows="1" aria-label="Notes" autocomplete="off">${esc(blank?'':targetNotes(c))}</textarea></td></tr>`;
+  return `<tr data-row="${n}" class="${blank?'tgtblank':'tgtfilled'}"${idAttr}><td class="tgtgutter" data-l="#"><span class="tgtnum">${n}</span>${del}</td><td data-l="Company Name"><input${idAttr} data-f="name" value="${esc(blank?'':(c.name||''))}" aria-label="Company Name" autocomplete="off"></td><td data-l="Manager"><input${idAttr} data-f="manager" value="${esc(blank?'':targetManager(c))}" aria-label="Manager" autocomplete="off"></td><td class="tgtaddr" data-l="Address"><input${idAttr} data-f="address" value="${esc(blank?'':targetAddress(c))}" aria-label="Address" autocomplete="off"></td><td data-l="Phone"><input${idAttr} data-f="phone" type="tel" value="${esc(blank?'':targetPhone(c))}" aria-label="Phone" autocomplete="off"></td><td data-l="Email"><input${idAttr} data-f="email" type="email" value="${esc(blank?'':targetEmail(c))}" aria-label="Email" autocomplete="off"></td><td data-l="Date Talked"><input${idAttr} data-f="dateTalked" type="date" value="${esc(blank?'':(c.dateTalked||''))}" aria-label="Date Talked"></td><td data-l="Date Talked 2"><input${idAttr} data-f="dateTalked2" type="date" value="${esc(blank?'':(c.dateTalked2||''))}" aria-label="Date Talked 2"></td><td data-l="Date Talked 3"><input${idAttr} data-f="dateTalked3" type="date" value="${esc(blank?'':(c.dateTalked3||''))}" aria-label="Date Talked 3"></td><td data-l="Call Outcome"><select${idAttr} data-f="callOutcome" aria-label="Call Outcome">${sel}</select></td><td class="tgtnotes" data-l="Notes"><textarea${idAttr} data-f="notes" class="tgtnote" rows="1" aria-label="Notes" autocomplete="off">${esc(blank?'':targetNotes(c))}</textarea></td></tr>`;
  }
  function renderStrattonTable(rows,opts){
   opts=opts||{};
   const on=!!opts.mapOn;
   const body=padStrattonSheet(rows).map((c,i)=>renderStrattonSheetRow(c,i+1)).join('');
-  return `<div class="tgtcard" data-map="${on?'on':'off'}"><div class="tgttools"><button type="button" class="btn g sm${on?' on':''}" id="tgtmaptoggle" aria-pressed="${on?'true':'false'}">Map</button><span id="tgtsaved"></span><button type="button" class="btn sm" id="tgtexport">Export for Google My Maps (CSV)</button></div><div id="tgtmapwrap" class="tgtmapwrap"><div id="tgtmap" class="tgtmap" role="region" aria-label="Target map"></div>${renderMapLegend()}<p id="tgtmapnote" class="hint"></p></div><div class="tgtwrap"><table class="tgtable"><thead><tr><th class="tgtgutter">#</th><th>Company Name</th><th>Manager</th><th class="tgtaddr">Address</th><th>Phone</th><th>Email</th><th>Date Talked</th><th>Call Outcome</th><th class="tgtnotes">Notes</th></tr></thead><tbody id="tgtb">${body}</tbody></table></div></div>`;
+  return `<div class="tgtcard" data-map="${on?'on':'off'}"><div class="tgttools"><button type="button" class="btn g sm${on?' on':''}" id="tgtmaptoggle" aria-pressed="${on?'true':'false'}">Map</button><span id="tgtsaved"></span><button type="button" class="btn sm" id="tgtexport">Export for Google My Maps (CSV)</button></div><div id="tgtmapwrap" class="tgtmapwrap"><div id="tgtmap" class="tgtmap" role="region" aria-label="Target map"></div>${renderMapLegend()}<p id="tgtmapnote" class="hint"></p></div><div class="tgtwrap"><table class="tgtable"><thead><tr><th class="tgtgutter">#</th><th>Company Name</th><th>Manager</th><th class="tgtaddr">Address</th><th>Phone</th><th>Email</th><th>Date Talked</th><th>Date Talked 2</th><th>Date Talked 3</th><th>Call Outcome</th><th class="tgtnotes">Notes</th></tr></thead><tbody id="tgtb">${body}</tbody></table></div></div>`;
  }
  function buildDemoEvent(customer,input,id){
   input=input||{};
@@ -208,11 +208,11 @@
  };
  function csvCell(value){const s=value==null?'':String(value);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
  function targetsToMyMapsCsv(rows){
-  const headers=['Company Name','Manager','Address','Phone','Email','Date Talked','Call Outcome','Notes'];
+  const headers=['Company Name','Manager','Address','Phone','Email','Date Talked','Date Talked 2','Date Talked 3','Call Outcome','Notes'];
   const lines=[headers.join(',')];
   (rows||[]).forEach(c=>{
    if(!c)return;
-   lines.push([c.name||'',targetManager(c),targetAddress(c),targetPhone(c),targetEmail(c),c.dateTalked||'',c.callOutcome||'',targetNotes(c)].map(csvCell).join(','));
+   lines.push([c.name||'',targetManager(c),targetAddress(c),targetPhone(c),targetEmail(c),c.dateTalked||'',c.dateTalked2||'',c.dateTalked3||'',c.callOutcome||'',targetNotes(c)].map(csvCell).join(','));
   });
   return lines.join('\r\n')+'\r\n';
  }
@@ -309,7 +309,7 @@
  }
  function targetMapPins(rows){
   return classifyTargetsForMap(rows).ready.map(c=>{
-   const pin={id:c.id,lat:Number(c.lat),lng:Number(c.lng),color:pinColor(c.callOutcome||''),name:c.name||'',manager:targetManager(c),address:targetGeoQuery(c),phone:targetPhone(c),outcome:c.callOutcome||'',notes:targetNotes(c)};
+   const pin={id:c.id,lat:Number(c.lat),lng:Number(c.lng),color:pinColor(c.callOutcome||''),name:c.name||'',manager:targetManager(c),address:targetGeoQuery(c),phone:targetPhone(c),outcome:c.callOutcome||'',notes:targetNotes(c),dateTalked2:c.dateTalked2||'',dateTalked3:c.dateTalked3||''};
    pin.mapsUrl=googleMapsUrl(pin);
    return pin;
   });
@@ -338,7 +338,8 @@
   const line=(label,val)=>{const s=val==null?'':String(val);return '<p><span>'+esc(label)+'</span>'+(s?esc(s).replace(/\n/g,'<br>'):'—')+'</p>'};
   const href=pin.mapsUrl||googleMapsUrl(pin);
   const mgr=String(pin.manager==null?'':pin.manager).trim();
-  return '<div class="tgtpop"><p class="tgtpopname">'+esc(pin.name||'Untitled target')+'</p>'+(mgr?line('Manager',mgr):'')+line('Address',pin.address)+line('Phone',pin.phone)+line('Call Outcome',pin.outcome)+line('Notes',pin.notes)+(href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>':'')+'</div>';
+  const talked=(key,label)=>{const s=String(pin[key]==null?'':pin[key]).trim();return s?line(label,s):''};
+  return '<div class="tgtpop"><p class="tgtpopname">'+esc(pin.name||'Untitled target')+'</p>'+(mgr?line('Manager',mgr):'')+line('Address',pin.address)+line('Phone',pin.phone)+talked('dateTalked2','Date Talked 2')+talked('dateTalked3','Date Talked 3')+line('Call Outcome',pin.outcome)+line('Notes',pin.notes)+(href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>':'')+'</div>';
  }
  function renderMapLegend(){
   const items=CALL_OUTCOMES.map(o=>'<span><i style="background:'+pinColor(o)+'"></i>'+esc(o)+'</span>').join('');
