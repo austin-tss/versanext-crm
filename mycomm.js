@@ -41,10 +41,10 @@ command=function(t){const n=wordsToNum(t),l=n.toLowerCase().trim();let m;
  return _command3(t)};
 // ---- pipeline new-deal form
 const NEXTS=['Discovery call','Cold call','Product demo','Send proposal','Send agreement','Follow-up call','Meeting','Kickoff with Account Manager'];
-function newDealForm(stage){stage=stage||'Lead';const f=$('#ndf');if(!f)return;const accts=D.customers.filter(mine);
+function newDealForm(stage){stage=stage||'Lead';const f=$('#ndf');if(!f)return;const accts=D.customers.filter(mine);const mineLbl=(typeof VNXTF!='undefined'&&VNXTF.accountsLabel?VNXTF.accountsLabel(typeof ME!='undefined'?ME:null):'My Customers').replace(/s$/,'');
  f.innerHTML=`<div class="card ndcard"><div class=calbar><h2 style="margin:0">＋ New deal</h2><button class="btn g sm" onclick="$('#ndf').innerHTML=''">✕</button></div><div class=ex>
-<div><label>Target or customer</label><input id=n_acct list=nd_list placeholder="Pick or type a new company"><datalist id=nd_list>${accts.map(c=>`<option value="${esc(c.name)}">${acctSt(c)=='customer'?'My Customer':'Target'}</option>`).join('')}</datalist></div>
-<div id=n_newwrap style="display:none"><label>New account is a</label><select id=n_newst><option value=target>🎯 Target</option><option value=customer>⭐ My Customer</option></select></div>
+<div><label>Target or customer</label><input id=n_acct list=nd_list placeholder="Pick or type a new company"><datalist id=nd_list>${accts.map(c=>`<option value="${esc(c.name)}">${acctSt(c)=='customer'?mineLbl:'Target'}</option>`).join('')}</datalist></div>
+<div id=n_newwrap style="display:none"><label>New account is a</label><select id=n_newst><option value=target>🎯 Target</option><option value=customer>⭐ ${mineLbl}</option></select></div>
 <div><label>Contact</label><input id=n_contact list=nd_contacts placeholder="Name"><datalist id=nd_contacts></datalist></div>
 <div><label>Stage</label><select id=n_stage>${STAGES.map(s=>`<option ${s==stage?'selected':''}>${s}</option>`).join('')}</select></div>
 <div><label>Next step</label>${nextSelect('n_next','')}</div><div><label>Close %</label><input id=n_prob type=number min=0 max=100 inputmode=numeric placeholder="${Math.round(PROB[stage]*100)} (stage default)"></div>
