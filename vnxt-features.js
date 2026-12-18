@@ -7,7 +7,8 @@
   'Answered - Interested, call back another time',
   'Answered - Uninterested',
   'Voicemail',
-  "Didn't answer"
+  "Didn't answer",
+  'Owner was not there'
  ];
  const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
  const TIME_RE=/^\d{2}:\d{2}$/;
@@ -23,11 +24,21 @@
  function targetEmail(c){if(!c)return'';if(c.email)return c.email;const p=c.contacts&&c.contacts[0];return (p&&p.email)||''}
  function targetAddress(c){return (c&&typeof c.address==='string')?c.address:(c&&c.address!=null?String(c.address):'')}
  function targetManager(c){return (c&&typeof c.manager==='string')?c.manager:(c&&c.manager!=null?String(c.manager):'')}
+ function targetManagerPhone(c){return (c&&typeof c.managerPhone==='string')?c.managerPhone:(c&&c.managerPhone!=null?String(c.managerPhone):'')}
  function targetNotes(c){if(!c)return'';if(typeof c.notes==='string')return c.notes;if(c.notes==null&&typeof c.note==='string')return c.note;return''}
  function accountPeopleLabel(c){
   const names=(c&&Array.isArray(c.contacts)?c.contacts:[]).map(p=>String(p&&p.name||'').trim()).filter(Boolean);
   if(names.length)return names.join(', ');
   return String(targetManager(c)||'').trim();
+ }
+ function accountContactFallback(c){
+  const name=String(targetManager(c)||'').trim();
+  const phone=String(targetManagerPhone(c)||'').trim();
+  if(!name&&!phone)return '';
+  let html='';
+  if(name)html+='<p class=hint>Manager: '+esc(name)+'</p>';
+  if(phone)html+='<p class=hint>Manager phone: '+esc(phone)+'</p>';
+  return html;
  }
  function targetTableRows(customers,me){
   if(!isStrattonUser(me))return [];
@@ -41,8 +52,8 @@
    return false;
   });
  }
- function newTargetRecord(id,owner){return {id:id,name:'',manager:'',phone:'',email:'',address:'',contacts:[],log:[],status:'target',owner:owner||'stratton',dateTalked:'',dateTalked2:'',dateTalked3:'',callOutcome:'',notes:''}}
- function newCustomerRecord(id,owner){return {id:id,name:'',manager:'',phone:'',email:'',address:'',contacts:[],log:[],status:'customer',owner:owner||''}}
+ function newTargetRecord(id,owner){return {id:id,name:'',manager:'',managerPhone:'',phone:'',email:'',address:'',contacts:[],log:[],status:'target',owner:owner||'stratton',dateTalked:'',dateTalked2:'',dateTalked3:'',callOutcome:'',notes:''}}
+ function newCustomerRecord(id,owner){return {id:id,name:'',manager:'',managerPhone:'',phone:'',email:'',address:'',contacts:[],log:[],status:'customer',owner:owner||''}}
  function addCustomerFlow(st){st=st||'customer';return st==='customer'?{kind:'form',prompt:false}:{kind:'prompt',prompt:true,label:'Target (company) name?'}}
  function beginAddCustomer(D,st,id,owner){
   const flow=addCustomerFlow(st);
@@ -53,7 +64,7 @@
  function accountText(v){return String(v==null?'':v).trim()}
  function accountIsBlank(c,deals,events){
   if(!c)return true;
-  if(accountText(c.name)||accountText(c.phone)||accountText(c.email)||accountText(c.address)||accountText(c.manager))return false;
+  if(accountText(c.name)||accountText(c.phone)||accountText(c.email)||accountText(c.address)||accountText(c.manager)||accountText(c.managerPhone))return false;
   if((c.contacts||[]).length)return false;
   if((c.log||[]).length)return false;
   if((deals||[]).some(d=>d&&d.customerId==c.id))return false;
@@ -77,6 +88,7 @@
   const v=value==null?'':String(value);
   if(field==='name'){c.name=v.trim();(deals||[]).forEach(d=>{if(d&&d.customerId==c.id)d.company=c.name})}
   else if(field==='manager'){c.manager=v.trim()}
+  else if(field==='managerPhone'){c.managerPhone=v.trim()}
   else if(field==='address'){c.address=v.trim()}
   else if(field==='phone'){c.phone=v.trim();if(c.contacts&&c.contacts[0])c.contacts[0].phone=c.phone}
   else if(field==='email'){c.email=v.trim();if(c.contacts&&c.contacts[0])c.contacts[0].email=c.email}
@@ -90,7 +102,7 @@
  function deleteTarget(customers,id){const i=(customers||[]).findIndex(c=>c&&c.id==id);if(i<0)return {ok:false};const removed=customers.splice(i,1)[0];return {ok:true,removed:removed}}
  function targetRowIsEmpty(c,events){
   if(!c)return true;
-  const blank=!String(c.name||'').trim()&&!String(targetManager(c)||'').trim()&&!targetGeoQuery(c)&&!String(targetPhone(c)||'').trim()&&!String(targetEmail(c)||'').trim()&&!String(c.dateTalked||'').trim()&&!String(c.dateTalked2||'').trim()&&!String(c.dateTalked3||'').trim()&&!String(c.callOutcome||'').trim()&&!String(targetNotes(c)||'').trim()&&extraIsBlank(c);
+  const blank=!String(c.name||'').trim()&&!String(targetManager(c)||'').trim()&&!String(targetManagerPhone(c)||'').trim()&&!targetGeoQuery(c)&&!String(targetPhone(c)||'').trim()&&!String(targetEmail(c)||'').trim()&&!String(c.dateTalked||'').trim()&&!String(c.dateTalked2||'').trim()&&!String(c.dateTalked3||'').trim()&&!String(c.callOutcome||'').trim()&&!String(targetNotes(c)||'').trim()&&extraIsBlank(c);
   if(!blank)return false;
   if(c.anchor)return false;
   return !(events||[]).some(e=>e&&e.customerId==c.id);
@@ -151,6 +163,7 @@
   {id:'manager',label:'Manager',kind:'text'},
   {id:'address',label:'Address',kind:'text',cls:'tgtaddr'},
   {id:'phone',label:'Phone',kind:'tel'},
+  {id:'managerPhone',label:'Manager Phone',kind:'text'},
   {id:'email',label:'Email',kind:'email'},
   {id:'dateTalked',label:'Date Talked',kind:'date',cls:'tgtdate'},
   {id:'dateTalked2',label:'Date Talked 2',kind:'date',cls:'tgtdate'},
@@ -164,7 +177,7 @@
  function sheetHiddenSet(book){const raw=book&&book.targetHiddenCols;const ids=Array.isArray(raw)?raw:[];const set={};ids.forEach(id=>{if(id&&id!=='name'&&id!=='#')set[String(id)]=1});return set}
  function sheetCustomColumns(book){const list=book&&Array.isArray(book.targetColumns)?book.targetColumns:[];const out=[],seen={};list.forEach(col=>{if(!col||col.id==null||seen[col.id])return;const label=String(col.label==null?'':col.label).trim();if(!label||!isExtraField(col.id))return;seen[col.id]=1;out.push({id:String(col.id),label:label,kind:'text',custom:true})});return out}
  function sheetColumns(book){const hidden=sheetHiddenSet(book);return SHEET_BUILTIN.filter(c=>c.locked||!hidden[c.id]).map(c=>Object.assign({},c)).concat(sheetCustomColumns(book))}
- function readSheetField(c,field){if(!c||!field)return '';if(isExtraField(field))return c.extra&&c.extra[field]!=null?String(c.extra[field]):'';if(field==='name')return c.name||'';if(field==='manager')return targetManager(c);if(field==='address')return targetAddress(c);if(field==='phone')return targetPhone(c);if(field==='email')return targetEmail(c);if(field==='notes')return targetNotes(c);return c[field]!=null?String(c[field]):''}
+ function readSheetField(c,field){if(!c||!field)return '';if(isExtraField(field))return c.extra&&c.extra[field]!=null?String(c.extra[field]):'';if(field==='name')return c.name||'';if(field==='manager')return targetManager(c);if(field==='managerPhone')return targetManagerPhone(c);if(field==='address')return targetAddress(c);if(field==='phone')return targetPhone(c);if(field==='email')return targetEmail(c);if(field==='notes')return targetNotes(c);return c[field]!=null?String(c[field]):''}
  function orderedTargetRows(rows){const indexed=(rows||[]).map((c,i)=>({c:c,i:i})).filter(x=>x.c);if(!indexed.some(x=>hasRowOrder(x.c)))return (rows||[]).slice();return indexed.sort((a,b)=>{const ao=hasRowOrder(a.c)?a.c.rowOrder:(a.i+1)*1024;const bo=hasRowOrder(b.c)?b.c.rowOrder:(b.i+1)*1024;return ao-bo||a.i-b.i}).map(x=>x.c)}
  function stampRowOrders(rows){const ordered=orderedTargetRows(rows).filter(Boolean);ordered.forEach((c,i)=>{if(!hasRowOrder(c))c.rowOrder=(i+1)*1024});return ordered}
  function orderBetween(prev,next){if(prev==null&&next==null)return 1024;if(prev==null)return next-1024;if(next==null)return prev+1024;return (prev+next)/2}
@@ -266,16 +279,17 @@
   'Answered - Interested, call back another time':'#f5a623',
   'Answered - Uninterested':'#c62828',
   'Voicemail':'#1e88ff',
-  "Didn't answer":'#5c6770'
+  "Didn't answer":'#5c6770',
+  'Owner was not there':'#7b1fa2'
  };
  function csvCell(value){const s=value==null?'':String(value);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
  function targetsToMyMapsCsv(rows,book){
   const custom=sheetCustomColumns(book);
-  const headers=['Company Name','Manager','Address','Phone','Email','Date Talked','Date Talked 2','Date Talked 3','Call Outcome','Notes'].concat(custom.map(c=>c.label));
+  const headers=['Company Name','Manager','Address','Phone','Manager Phone','Email','Date Talked','Date Talked 2','Date Talked 3','Call Outcome','Notes'].concat(custom.map(c=>c.label));
   const lines=[headers.join(',')];
   (rows||[]).forEach(c=>{
    if(!c)return;
-   const cells=[c.name||'',targetManager(c),targetAddress(c),targetPhone(c),targetEmail(c),c.dateTalked||'',c.dateTalked2||'',c.dateTalked3||'',c.callOutcome||'',targetNotes(c)].concat(custom.map(col=>readSheetField(c,col.id)));
+   const cells=[c.name||'',targetManager(c),targetAddress(c),targetPhone(c),targetManagerPhone(c),targetEmail(c),c.dateTalked||'',c.dateTalked2||'',c.dateTalked3||'',c.callOutcome||'',targetNotes(c)].concat(custom.map(col=>readSheetField(c,col.id)));
    lines.push(cells.map(csvCell).join(','));
   });
   return lines.join('\r\n')+'\r\n';
@@ -373,7 +387,7 @@
  }
  function targetMapPins(rows){
   return classifyTargetsForMap(rows).ready.map(c=>{
-   const pin={id:c.id,lat:Number(c.lat),lng:Number(c.lng),color:pinColor(c.callOutcome||''),name:c.name||'',manager:targetManager(c),address:targetGeoQuery(c),phone:targetPhone(c),outcome:c.callOutcome||'',notes:targetNotes(c),dateTalked2:c.dateTalked2||'',dateTalked3:c.dateTalked3||''};
+   const pin={id:c.id,lat:Number(c.lat),lng:Number(c.lng),color:pinColor(c.callOutcome||''),name:c.name||'',manager:targetManager(c),managerPhone:targetManagerPhone(c),address:targetGeoQuery(c),phone:targetPhone(c),outcome:c.callOutcome||'',notes:targetNotes(c),dateTalked2:c.dateTalked2||'',dateTalked3:c.dateTalked3||''};
    pin.mapsUrl=googleMapsUrl(pin);
    return pin;
   });
@@ -402,8 +416,9 @@
   const line=(label,val)=>{const s=val==null?'':String(val);return '<p><span>'+esc(label)+'</span>'+(s?esc(s).replace(/\n/g,'<br>'):'—')+'</p>'};
   const href=pin.mapsUrl||googleMapsUrl(pin);
   const mgr=String(pin.manager==null?'':pin.manager).trim();
+  const mgrPhone=String(pin.managerPhone==null?'':pin.managerPhone).trim();
   const talked=(key,label)=>{const s=String(pin[key]==null?'':pin[key]).trim();return s?line(label,s):''};
-  return '<div class="tgtpop"><p class="tgtpopname">'+esc(pin.name||'Untitled target')+'</p>'+(mgr?line('Manager',mgr):'')+line('Address',pin.address)+line('Phone',pin.phone)+talked('dateTalked2','Date Talked 2')+talked('dateTalked3','Date Talked 3')+line('Call Outcome',pin.outcome)+line('Notes',pin.notes)+(href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>':'')+'</div>';
+  return '<div class="tgtpop"><p class="tgtpopname">'+esc(pin.name||'Untitled target')+'</p>'+(mgr?line('Manager',mgr):'')+line('Address',pin.address)+line('Phone',pin.phone)+(mgrPhone?line('Manager Phone',mgrPhone):'')+talked('dateTalked2','Date Talked 2')+talked('dateTalked3','Date Talked 3')+line('Call Outcome',pin.outcome)+line('Notes',pin.notes)+(href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>':'')+'</div>';
  }
  function renderMapLegend(){
   const items=CALL_OUTCOMES.map(o=>'<span><i style="background:'+pinColor(o)+'"></i>'+esc(o)+'</span>').join('');
@@ -512,7 +527,7 @@
   }).join('');
   return '<div class="card qncard"><div class="calbar"><h2 style="margin:0">Questionnaires</h2><span id="qnsaved"></span></div><p class="hint">Save a title and a link. Open sends http and https links to a new tab.</p><div class="qnadd"><div><label for="qn_title">Title</label><input id="qn_title" aria-label="New questionnaire title" autocomplete="off" placeholder="Discovery questionnaire"></div><div><label for="qn_link">Link</label><input id="qn_link" aria-label="New questionnaire link" inputmode="url" autocomplete="off" placeholder="https://"></div><button type="button" class="btn" id="qnadd">Add questionnaire</button></div><div class="qnwrap"><table class="qntable"><thead><tr><th>Title</th><th>Link</th><th></th></tr></thead><tbody id="qnb">'+(rows||'<tr class="qnempty"><td colspan="3">No questionnaires yet. Add a title and link to get started.</td></tr>')+'</tbody></table></div></div>';
  }
- const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetManager,targetNotes,accountPeopleLabel,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,shareQuestionnaire,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow,SHEET_BUILTIN,isExtraField,sheetColumns,sheetCustomColumns,orderedTargetRows,stampRowOrders,orderForNewRow,insertSheetRow,appendSheetRow,deleteSheetRow,addTargetColumn,deleteSheetColumn,restoreSheetColumn,undoSheetAction,moveSheetCell,readSheetField,SHEET_COL_MIN,SHEET_ROW_MIN,SHEET_ROW_HEIGHT,defaultColWidth,sheetColWidth,sheetRowHeight,setSheetColWidth,setSheetRowHeight,resetSheetSizes,pruneSheetSizes};
+ const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetManager,targetManagerPhone,targetNotes,accountPeopleLabel,accountContactFallback,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,shareQuestionnaire,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow,SHEET_BUILTIN,isExtraField,sheetColumns,sheetCustomColumns,orderedTargetRows,stampRowOrders,orderForNewRow,insertSheetRow,appendSheetRow,deleteSheetRow,addTargetColumn,deleteSheetColumn,restoreSheetColumn,undoSheetAction,moveSheetCell,readSheetField,SHEET_COL_MIN,SHEET_ROW_MIN,SHEET_ROW_HEIGHT,defaultColWidth,sheetColWidth,sheetRowHeight,setSheetColWidth,setSheetRowHeight,resetSheetSizes,pruneSheetSizes};
  g.VNXTF=api;
  if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
