@@ -527,7 +527,80 @@
   }).join('');
   return '<div class="card qncard"><div class="calbar"><h2 style="margin:0">Questionnaires</h2><span id="qnsaved"></span></div><p class="hint">Save a title and a link. Open sends http and https links to a new tab.</p><div class="qnadd"><div><label for="qn_title">Title</label><input id="qn_title" aria-label="New questionnaire title" autocomplete="off" placeholder="Discovery questionnaire"></div><div><label for="qn_link">Link</label><input id="qn_link" aria-label="New questionnaire link" inputmode="url" autocomplete="off" placeholder="https://"></div><button type="button" class="btn" id="qnadd">Add questionnaire</button></div><div class="qnwrap"><table class="qntable"><thead><tr><th>Title</th><th>Link</th><th></th></tr></thead><tbody id="qnb">'+(rows||'<tr class="qnempty"><td colspan="3">No questionnaires yet. Add a title and link to get started.</td></tr>')+'</tbody></table></div></div>';
  }
- const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetManager,targetManagerPhone,targetNotes,accountPeopleLabel,accountContactFallback,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,shareQuestionnaire,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow,SHEET_BUILTIN,isExtraField,sheetColumns,sheetCustomColumns,orderedTargetRows,stampRowOrders,orderForNewRow,insertSheetRow,appendSheetRow,deleteSheetRow,addTargetColumn,deleteSheetColumn,restoreSheetColumn,undoSheetAction,moveSheetCell,readSheetField,SHEET_COL_MIN,SHEET_ROW_MIN,SHEET_ROW_HEIGHT,defaultColWidth,sheetColWidth,sheetRowHeight,setSheetColWidth,setSheetRowHeight,resetSheetSizes,pruneSheetSizes};
+ function defaultSpeeches(ids, now){
+  const t=now==null?0:now;
+  const use=Array.isArray(ids)?ids:[];
+  return [1,2,3].map(function(n,i){
+   const id=use[i]!=null&&use[i]!==''?use[i]:'speech-'+n;
+   return {id:id,title:'Speech '+n,text:'',updatedAt:t};
+  });
+ }
+ function ensureSpeeches(data, ids, now){
+  if(!data||typeof data!=='object'||Array.isArray(data))return {ok:false,error:'missing'};
+  if(Array.isArray(data.speeches))return {ok:true,seeded:false,speeches:data.speeches};
+  data.speeches=defaultSpeeches(ids, now);
+  return {ok:true,seeded:true,speeches:data.speeches};
+ }
+ function addSpeech(list, input){
+  if(!Array.isArray(list))return {ok:false,error:'missing'};
+  input=input||{};
+  if(input.id==null||input.id==='')return {ok:false,error:'id'};
+  const item={id:input.id,title:input.title==null?'':String(input.title),text:input.text==null?'':String(input.text),updatedAt:input.updatedAt==null?Date.now():input.updatedAt};
+  list.push(item);
+  return {ok:true,speech:item};
+ }
+ function updateSpeech(list, id, field, value, now){
+  if(!Array.isArray(list))return {ok:false,error:'missing'};
+  const s=list.find(item=>item&&item.id==id);
+  if(!s)return {ok:false,error:'missing'};
+  if(field!=='title'&&field!=='text')return {ok:false,error:'field'};
+  const v=value==null?'':String(value);
+  if(s[field]===v)return {ok:true,skipped:true,speech:s};
+  s[field]=v;
+  s.updatedAt=now==null?Date.now():now;
+  return {ok:true,speech:s};
+ }
+ function deleteSpeech(list, id){
+  if(!Array.isArray(list))return {ok:false,error:'missing'};
+  const i=list.findIndex(s=>s&&s.id==id);
+  if(i<0)return {ok:false,error:'missing'};
+  const removed=list.splice(i,1)[0];
+  return {ok:true,removed:removed,undo:{type:'speech',index:i,speech:removed}};
+ }
+ function undoSpeech(list, undo){
+  if(!Array.isArray(list)||!undo||undo.type!=='speech'||!undo.speech)return {ok:false,error:'missing'};
+  if(list.some(s=>s&&s.id==undo.speech.id))return {ok:false,error:'exists'};
+  const at=Math.max(0,Math.min(undo.index|0,list.length));
+  list.splice(at,0,undo.speech);
+  return {ok:true,speech:undo.speech};
+ }
+ function moveSpeech(list, id, dir){
+  if(!Array.isArray(list))return {ok:false,error:'missing'};
+  const i=list.findIndex(s=>s&&s.id==id);
+  if(i<0)return {ok:false,error:'missing'};
+  const j=dir==='up'?i-1:dir==='down'?i+1:-1;
+  if(j<0||j>=list.length)return {ok:false,error:'edge'};
+  const item=list[i];
+  list.splice(i,1);
+  list.splice(j,0,item);
+  return {ok:true,index:j,speech:item};
+ }
+ function speechCopyValue(s){
+  if(!s)return '';
+  return s.text==null?'':String(s.text);
+ }
+ function renderSpeeches(list){
+  const items=Array.isArray(list)?list:[];
+  const cards=items.map(function(s,i){
+   const id=esc(s&&s.id);
+   const up=i===0?' disabled':'';
+   const down=i===items.length-1?' disabled':'';
+   return '<article class="spbox" data-id="'+id+'"><div class="sphead"><input class="sptitle" data-id="'+id+'" data-f="title" value="'+esc(s&&s.title!=null?s.title:'')+'" placeholder="Untitled" aria-label="Speech title" autocomplete="off"><div class="spacts"><button type="button" class="btn g sm" data-move="up" data-id="'+id+'" aria-label="Move up"'+up+'>↑</button><button type="button" class="btn g sm" data-move="down" data-id="'+id+'" aria-label="Move down"'+down+'>↓</button><button type="button" class="btn g sm" data-copy="'+id+'" aria-label="Copy text">Copy</button><button type="button" class="spx" data-del="'+id+'" aria-label="Delete speech">×</button></div></div><textarea class="sptext" data-id="'+id+'" data-f="text" placeholder="Talking points…" aria-label="Speech text" rows="6">'+esc(s&&s.text!=null?s.text:'')+'</textarea></article>';
+  }).join('');
+  const body=cards||'<p class="spempty">No speeches yet. Add a box to write a script.</p>';
+  return '<div class="card spcard"><div class="calbar"><h2 style="margin:0">Speech</h2><span id="spsaved"></span><button type="button" class="btn spadd" id="spadd">+ Add box</button></div><p class="hint">Call scripts and talking points. Saved as you type.</p><div class="splist" id="splist">'+body+'</div></div>';
+ }
+ const api={CALL_OUTCOMES,esc,isStrattonUser,targetsMode,accountsLabel,ACCOUNT_SAVE_DEBOUNCE_MS,SHEET_INPUT_DEBOUNCE_MS,acctStatus,targetPhone,targetEmail,targetAddress,targetManager,targetManagerPhone,targetNotes,accountPeopleLabel,accountContactFallback,targetTableRows,newTargetRecord,newCustomerRecord,addCustomerFlow,beginAddCustomer,customersForSave,accountIsBlank,flushAccountForm,applyTargetField,deleteTarget,renderStrattonTable,buildDemoEvent,commitDemo,demosFor,nextDemo,calendarOn,renderDemoSummary,scheduleDemoButton,MYMAPS_CSV_NAME,GEOCODE_MIN_INTERVAL_MS,GEOCODE_DEBOUNCE_MS,GEO_CACHE_KEY,NOMINATIM_SEARCH,LEAFLET_CSS,LEAFLET_JS,LEAFLET_CSS_SRI,LEAFLET_JS_SRI,MAP_TILES,MAP_TILE_ATTR,csvCell,targetsToMyMapsCsv,downloadMyMapsCsv,pinColor,validLatLng,targetGeoQuery,targetHasFreshGeo,targetNeedsGeocode,applyTargetGeocode,markTargetGeocodeMiss,retryTargetGeocode,geoCacheKey,readGeoCache,writeGeoCache,hydrateTargetGeos,googleMapsUrl,classifyTargetsForMap,targetMapPins,mapBounds,targetMapNote,renderPinPopup,renderMapLegend,questionnaireHref,questionnaireCopyValue,shareQuestionnaire,addQuestionnaire,updateQuestionnaire,deleteQuestionnaire,renderQuestionnaires,defaultSpeeches,ensureSpeeches,addSpeech,updateSpeech,deleteSpeech,undoSpeech,moveSpeech,speechCopyValue,renderSpeeches,SHEET_MIN_ROWS,SHEET_TAIL_BLANKS,targetRowIsEmpty,strattonSheetSize,padStrattonSheet,applySheetEdit,isAnsweredOutcome,promoteTarget,buildFollowUpEvent,commitFollowUp,renderAnsweredPrompt,renderStrattonSheetRow,SHEET_BUILTIN,isExtraField,sheetColumns,sheetCustomColumns,orderedTargetRows,stampRowOrders,orderForNewRow,insertSheetRow,appendSheetRow,deleteSheetRow,addTargetColumn,deleteSheetColumn,restoreSheetColumn,undoSheetAction,moveSheetCell,readSheetField,SHEET_COL_MIN,SHEET_ROW_MIN,SHEET_ROW_HEIGHT,defaultColWidth,sheetColWidth,sheetRowHeight,setSheetColWidth,setSheetRowHeight,resetSheetSizes,pruneSheetSizes};
  g.VNXTF=api;
  if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
