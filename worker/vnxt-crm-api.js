@@ -54,6 +54,7 @@ export default {
     }
     if (path === '/data' && req.method === 'PUT') {
       if (!body.data || typeof body.data !== 'object') return json({ error: 'no data' }, 400);
+      // Per-user keys stay on the saving user via VO.split (not VO.REC): visits, visitColumns, visitHiddenCols, visitColWidths, visitRowHeights.
       const parts = VO.split(body.data, me.u, me.role, list);
       for (const [o, w] of Object.entries(parts)) {
         if (o !== me.u) { const cur = (await KV.get('data:' + o, 'json')) || {}; VO.keepNew(cur, w, body.base); const keep = {}; for (const k in cur) if (!VO.REC.includes(k)) keep[k] = cur[k]; Object.assign(w, keep); }
