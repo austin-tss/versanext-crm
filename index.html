@@ -116,6 +116,17 @@ body.tgtfull #app{min-height:calc(100vh - 112px)}
 .tgtgrab{display:none;position:absolute;top:0;left:0;z-index:2;width:16px;height:100%;padding:0;border:0;border-radius:0;background:#1e88ff;color:#fff;cursor:grab;font-size:11px;line-height:30px}
 .tgtpicked input,.tgtpicked select,.tgtpicked textarea{padding-left:18px}
 @media (hover:hover) and (pointer:fine){.tgtpicked .tgtgrab{display:inline-block}}
+.tgtable th{padding-right:16px}.tgtable th .tgtx{position:relative;z-index:6;margin-right:12px}.tgtacts{position:relative;z-index:5}
+.tgrzcol,.tgrzrow{position:absolute;z-index:4;touch-action:none;background:transparent}
+.tgrzcol{top:0;right:0;width:12px;height:100%;cursor:col-resize}.tgrzrow{left:0;right:0;bottom:0;height:12px;cursor:row-resize}
+.tgrzcol::after,.tgrzrow::after{content:"";position:absolute;background:transparent}.tgrzcol::after{top:0;bottom:0;right:0;width:2px}.tgrzrow::after{left:0;right:0;bottom:0;height:2px}
+.tgrzcol:hover::after,.tgrzcol.on::after,.tgrzrow:hover::after,.tgrzrow.on::after,.tgrzline{background:#1e88ff}
+.tgrzline{position:fixed;z-index:40;pointer-events:none;width:2px;height:2px}
+body.tgrzdrag{touch-action:none;user-select:none;-webkit-user-select:none}
+body.tgrzdrag.tgrzcolcur,body.tgrzdrag.tgrzcolcur *{cursor:col-resize}body.tgrzdrag.tgrzrowcur,body.tgrzdrag.tgrzrowcur *{cursor:row-resize}
+.tgtable textarea.tgttext{display:block;resize:none;overflow:hidden;white-space:nowrap;min-height:32px;max-height:32px;height:32px}
+.tgtable tr.tgtresized td{vertical-align:top}
+.tgtable tr.tgtresized textarea.tgttext,.tgtable tr.tgtresized textarea.tgtnote{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:0;max-height:none;height:100%}
 .tgtable input,.tgtable select,.tgtable textarea{min-width:0;width:100%;height:32px;margin:0;padding:6px 8px;font-size:13px;line-height:20px;background:transparent;border:none;border-radius:0;box-shadow:none;color:#e8eef6;color-scheme:dark}
 .tgtable textarea.tgtnote{display:block;resize:none;overflow:hidden;min-height:32px;max-height:32px}
 .tgtable select option{background:#0b0f16;color:#fff}
@@ -162,7 +173,7 @@ body.tgtfull #app{min-height:calc(100vh - 112px)}
 <div class=pad id=pad><button data-k=1>1</button><button data-k=2>2</button><button data-k=3>3</button><button data-k=4>4</button><button data-k=5>5</button><button data-k=6>6</button><button data-k=7>7</button><button data-k=8>8</button><button data-k=9>9</button><button data-k=back aria-label=Backspace>⌫</button><button data-k=0>0</button><button data-k=clear aria-label=Clear>C</button></div></div>
 <div id=app class=hide></div></main>
 <footer><b>VersaNext</b> · A division of Tech Sourced Solutions</footer><div class=toast id=toast></div>
-<script src=calc.js?v=28></script><script src=owner.js?v=28></script>
+<script src=calc.js?v=29></script><script src=owner.js?v=29></script>
 <script>
 // ===== Optional LLM hook: set window.VNXT_LLM_ENDPOINT = "https://.../extract" (POST {text} -> JSON {contact,company,stage,value,nextStep,followUp,note}). Falls back to on-device parsing.
 const LLM=()=>window.VNXT_LLM_ENDPOINT||localStorage.vnxt_llm||'';
@@ -269,4 +280,4 @@ function openDeal(id){const d=D.deals.find(d=>d.id==id),c=comm(d);document.query
  $('#es').onclick=()=>{['stage','contact','nextStep','followUp'].forEach(k=>d[k]=$('#e_'+k).value);d.value=+$('#e_value').value;d.deposit=+$('#e_deposit').value;d.log.unshift({t:Date.now(),x:'Deal updated.'});save();toast('✔ Saved');openDeal(id)};
  $('#ed').onclick=()=>{if(confirm('Delete '+d.company+'?')){D.deals=D.deals.filter(x=>x!==d);save();view('pipe')}};$('#na').onclick=()=>{const v=$('#nn').value.trim();if(v){d.log.unshift({t:Date.now(),x:v});save();openDeal(id)}};scrollTo(0,0)}
 function start(){$('#login').classList.add('hide');app.classList.remove('hide');$('#nav').classList.remove('hide');teamNav();$('#hu').innerHTML=esc(ME.name)+' · '+esc(ME.title)+' <a onclick="signOut()">Sign out</a>';view('voice')}
-</script><script src=vnxt-features.js?v=28></script><script src=crm.js?v=28></script><script src=expenses.js?v=28></script><script src=mycomm.js?v=28></script><script src=onevoice.js?v=28></script><script src=docs.js?v=28></script><script src=team.js?v=28></script><script>document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>view(a.dataset.v));document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('nav a');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'})});if(sessionStorage.vnxt_crm&&sessionStorage.vnxt_tok)loadData().then(start).catch(()=>{});else{sessionStorage.removeItem('vnxt_crm');document.body.classList.add('lgmode')}</script></body></html>
+</script><script src=vnxt-features.js?v=29></script><script src=crm.js?v=29></script><script src=expenses.js?v=29></script><script src=mycomm.js?v=29></script><script src=onevoice.js?v=29></script><script src=docs.js?v=29></script><script src=team.js?v=29></script><script>document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>view(a.dataset.v));document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('nav a');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'})});if(sessionStorage.vnxt_crm&&sessionStorage.vnxt_tok)loadData().then(start).catch(()=>{});else{sessionStorage.removeItem('vnxt_crm');document.body.classList.add('lgmode')}</script></body></html>
