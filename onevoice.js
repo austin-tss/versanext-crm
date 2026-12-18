@@ -296,3 +296,25 @@ function questionnairesView(){D.questionnaires=D.questionnaires||[];if(!Array.is
  document.querySelectorAll('#qnb [data-del]').forEach(b=>{b.onclick=()=>{const q=D.questionnaires.find(item=>item&&item.id==b.dataset.del);if(!confirm('Delete '+(q&&q.title?q.title:'this questionnaire')+'?'))return;VNXTF.deleteQuestionnaire(D.questionnaires,b.dataset.del);save();questionnairesView()}});
  scrollTo(0,0)}
 const _viewQn=view;view=function(v){if(v=='questionnaires'){_viewQn('questionnaires');questionnairesView();return}_viewQn(v)};
+let speechUndo=null;
+function speechToast(msg,undo){speechUndo=undo||null;const t=$('#toast');if(!t)return;t.textContent='';t.appendChild(document.createTextNode(msg+(undo?' ':'')));if(undo){const b=document.createElement('button');b.type='button';b.className='tgtundo';b.textContent='Undo';b.onclick=()=>runSpeechUndo();t.appendChild(b)}t.style.display='block';clearTimeout(t._);t._=setTimeout(()=>{t.style.display='none';speechUndo=null},5000)}
+function runSpeechUndo(){const u=speechUndo;speechUndo=null;if(!u)return;D.speeches=Array.isArray(D.speeches)?D.speeches:[];const r=VNXTF.undoSpeech(D.speeches,u);if(!r||!r.ok){toast('Nothing to undo');return}save();view('speech');toast('Undone')}
+function growSpeech(el){if(!el)return;el.style.height='auto';el.style.height=Math.max(140,el.scrollHeight)+'px'}
+function speechesView(opts){opts=opts||{};const y=opts.keepScroll?window.scrollY:0;
+ const seeded=VNXTF.ensureSpeeches(D,[uid(),uid(),uid()],Date.now());
+ if(!seeded.ok)return;
+ if(seeded.seeded)save();
+ document.body.classList.remove('dark');
+ app.innerHTML=(D.demo?'<span class=demo>DEMO DATA: sample deals only.</span>':'')+VNXTF.renderSpeeches(D.speeches);
+ const mark=t=>{const s=$('#spsaved');if(s)s.textContent=t||''};
+ document.querySelectorAll('#splist textarea.sptext').forEach(growSpeech);
+ const commit=el=>{const r=VNXTF.updateSpeech(D.speeches,el.dataset.id,el.dataset.f,el.value);if(!r||!r.ok||r.skipped)return;save();mark('Saved')};
+ document.querySelectorAll('#splist [data-f]').forEach(el=>{el.addEventListener('input',()=>{if(el.tagName==='TEXTAREA')growSpeech(el);commit(el)});el.addEventListener('change',()=>commit(el))});
+ const add=()=>{const r=VNXTF.addSpeech(D.speeches,{id:uid(),title:'',text:'',updatedAt:Date.now()});if(!r.ok)return;save();speechesView({keepScroll:true,focusId:r.speech.id});mark('Saved')};
+ const addBtn=$('#spadd');if(addBtn)addBtn.onclick=add;
+ document.querySelectorAll('#splist [data-del]').forEach(b=>{b.onclick=()=>{const r=VNXTF.deleteSpeech(D.speeches,b.dataset.del);if(!r.ok)return;save();const title=(r.removed&&String(r.removed.title||'').trim())||'Speech';speechesView({keepScroll:true});speechToast(title+' deleted',r.undo)}});
+ document.querySelectorAll('#splist [data-copy]').forEach(b=>{b.onclick=async()=>{const s=D.speeches.find(item=>item&&item.id==b.dataset.copy);const text=VNXTF.speechCopyValue(s);if(!text){toast('Nothing to copy');return}try{if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(text);else{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}toast('Text copied')}catch(e){toast('Could not copy the text')}}});
+ document.querySelectorAll('#splist [data-move]').forEach(b=>{b.onclick=()=>{const r=VNXTF.moveSpeech(D.speeches,b.dataset.id,b.dataset.move);if(!r.ok)return;save();speechesView({keepScroll:true});mark('Saved')}});
+ if(opts.keepScroll)scrollTo(0,y);else scrollTo(0,0);
+ if(opts.focusId!=null){const box=document.querySelector('#splist .spbox[data-id="'+String(opts.focusId).replace(/"/g,'')+'"] [data-f="title"]');if(box){box.focus();box.scrollIntoView({block:'nearest'})}}}
+const _viewSp=view;view=function(v){if(v=='speech'){_viewSp('speech');speechesView();return}_viewSp(v)};
