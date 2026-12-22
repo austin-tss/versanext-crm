@@ -11,7 +11,9 @@ async function pinHash(pin, salt) {
 }
 const eq = (a, b) => { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
 const newPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
-const pub = x => ({ u: x.u, name: x.name, role: x.role, title: x.title || (x.role === 'admin' ? 'Admin' : 'Account Manager') });
+const pub = x => ({ u: x.u, name: x.name, role: x.role, title: x.title || (x.role === 'admin' ? 'Admin' : x.role === 'viewer' ? 'View Only' : 'Account Manager') });
+const VIEWER = { u: 'austin-view', name: 'Austin Stinson', title: 'View Only', role: 'viewer', active: true };
+const seesAll = role => role === 'admin' || role === 'viewer';
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
@@ -25,7 +27,18 @@ export default {
     const KV = env.KV;
     const users = async () => (await KV.get('users', 'json')) || [];
     const getU = u => KV.get('user:' + u, 'json');
-    const whoHas = async pin => { for (const u of await users()) { const r = await getU(u); if (r && r.active !== false && eq(await pinHash(pin, r.salt), r.hash)) return r; } return null; };
+    const ensureViewer = async () => {
+      const rec = await getU(VIEWER.u);
+      if (!rec) await KV.put('user:' + VIEWER.u, JSON.stringify(VIEWER));
+      else if (rec.role !== 'viewer' || rec.name !== VIEWER.name || rec.title !== VIEWER.title || rec.active === false) {
+        rec.u = VIEWER.u; rec.name = VIEWER.name; rec.title = VIEWER.title; rec.role = 'viewer'; rec.active = true;
+        await KV.put('user:' + VIEWER.u, JSON.stringify(rec));
+      }
+      const list = await users();
+      if (!list.includes(VIEWER.u)) await KV.put('users', JSON.stringify([...list, VIEWER.u]));
+    };
+    await ensureViewer();
+    const whoHas = async pin => { for (const u of await users()) { const r = await getU(u); if (r && r.active !== false && r.salt && r.hash && eq(await pinHash(pin, r.salt), r.hash)) return r; } return null; };
     const uniquePin = async () => { for (let i = 0; i < 50; i++) { const p = newPin(); if (!(await whoHas(p))) return p; } throw new Error('no free PIN'); };
     let body = {};
     if (req.method === 'POST' || req.method === 'PUT') { const raw = await req.text(); if (raw.length > 2e6) return json({ error: 'too large' }, 413); try { body = raw ? JSON.parse(raw) : {}; } catch (e) { return json({ error: 'bad json' }, 400); } }
@@ -43,16 +56,20 @@ export default {
     const me = su ? await getU(su) : null;
     if (!me || me.active === false) return json({ error: 'signed out' }, 401);
     if (path === '/logout') { await KV.delete('sess:' + tok); return json({ ok: true }); }
+    if (me.role === 'viewer' && (req.method === 'PUT' || (req.method === 'POST' && path !== '/logout'))) return json({ error: 'view only' }, 403);
     if (path === '/me') return json({ user: pub(me) });
     const list = await users();
     if (path === '/data' && req.method === 'GET') {
-      const blobs = {}; const who = me.role === 'admin' ? list : [me.u];
+      const blobs = {}; const who = seesAll(me.role) ? list : [me.u];
       for (const u of who) blobs[u] = await KV.get('data:' + u, 'json');
-      const fresh = !blobs[me.u];
-      const v = VO.view(Object.fromEntries(Object.entries(blobs).map(([k, x]) => [k, x || {}])), me.u, me.role);
-      return json({ data: fresh ? null : v, fresh, user: pub(me), team: me.role === 'admin' ? await Promise.all(list.map(async u => pub(await getU(u)))) : undefined });
+      const viewU = me.role === 'viewer' ? 'austin' : me.u;
+      if (me.role === 'viewer' && blobs[viewU] == null) blobs[viewU] = {};
+      const fresh = me.role === 'viewer' ? false : !blobs[me.u];
+      const v = VO.view(Object.fromEntries(Object.entries(blobs).map(([k, x]) => [k, x || {}])), viewU, seesAll(me.role) ? 'admin' : me.role);
+      return json({ data: fresh ? null : v, fresh, user: pub(me), team: seesAll(me.role) ? await Promise.all(list.map(async u => pub(await getU(u)))) : undefined });
     }
     if (path === '/data' && req.method === 'PUT') {
+      if (me.role === 'viewer') return json({ error: 'view only' }, 403);
       if (!body.data || typeof body.data !== 'object') return json({ error: 'no data' }, 400);
       // Per-user keys stay on the saving user via VO.split (not VO.REC): visits, visitColumns, visitHiddenCols, visitColWidths, visitRowHeights.
       const parts = VO.split(body.data, me.u, me.role, list);
@@ -63,8 +80,11 @@ export default {
       return json({ ok: true });
     }
     if (path.startsWith('/team')) {
+      if (req.method === 'GET') {
+        if (!seesAll(me.role)) return json({ error: 'admin only' }, 403);
+        return json({ team: await Promise.all(list.map(async u => pub(await getU(u)))) });
+      }
       if (me.role !== 'admin') return json({ error: 'admin only' }, 403);
-      if (req.method === 'GET') return json({ team: await Promise.all(list.map(async u => pub(await getU(u)))) });
       if (path === '/team' && req.method === 'POST') {
         const u = String(body.u || '').toLowerCase().trim(), name = String(body.name || '').trim().slice(0, 60);
         if (!/^[a-z][a-z0-9._-]{1,30}$/.test(u) || !name) return json({ error: 'Username (letters/numbers) and name required.' }, 400);
