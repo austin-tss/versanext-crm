@@ -35,7 +35,8 @@ label{font-size:12px;color:#55606e;font-weight:600;display:block;margin:8px 0 3p
 .deal{background:#fff;border-radius:8px;padding:10px;margin-bottom:8px;border-left:4px solid #1e88ff;cursor:pointer;font-size:13px}.deal b{font-size:14px}.deal .m{color:#0b4fb3;font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 6px;border-bottom:1px solid #eef1f5;text-align:left}th{color:#55606e;font-size:12px}
 .tl{border-left:3px solid #1e88ff;padding-left:12px}.tl div{margin-bottom:10px;font-size:14px}.tl small{color:#55606e}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:8px;border-left:4px solid #1e88ff;display:none;z-index:9;max-width:90%}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:8px;border-left:4px solid #1e88ff;display:none;z-index:40;max-width:90%}
+body:has(.tgtselbar.on) .toast{bottom:78px}
 .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.kpi div{background:#fff;border-radius:10px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}.kpi b{display:block;font-size:22px;color:#0b4fb3}.kpi.todayk{grid-template-columns:repeat(5,minmax(0,1fr))}.kpi .kvisit{cursor:pointer}.kpi .kvisit:hover,.kpi .kvisit:focus-visible{box-shadow:0 0 0 2px #1e88ff;outline:none}.visithead{background:#f4f6f9;color:#0d1117;padding:18px 16px 14px;border-bottom:3px solid;border-image:linear-gradient(90deg,#0b4fb3,#1e88ff,#6fd0ff) 1}.visithead h1{color:#0d1117;font-size:24px;margin:0 0 4px}.visithead .tag{margin:0 0 14px}.visithero{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}.kpi.visitk{grid-template-columns:repeat(3,minmax(0,1fr))}.tgtx.tgtvisit{color:#6fd0ff;font-weight:700}@media(max-width:900px){.kpi.todayk{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:760px){.kpi{grid-template-columns:1fr 1fr}}@media(max-width:600px){.kpi.todayk,.kpi.visitk{grid-template-columns:1fr 1fr}.kpi.todayk .kvisit,.kpi.visitk div:last-child{grid-column:1 / -1}.visithead{padding:14px 12px 12px}.visithead h1{font-size:22px}}
 footer{background:#000;color:#9aa6b4;text-align:center;padding:16px;font-size:13px;margin-top:30px}footer b{color:#fff}.hide{display:none}
 .sm{padding:7px 12px;font-size:14px}.bk{color:#1e88ff;cursor:pointer}.chk{display:flex;align-items:center;gap:8px;font-size:14px;margin:12px 0;color:#0d1117}.chk input{width:22px;height:22px}
@@ -136,6 +137,13 @@ body.tgrzdrag.tgrzcolcur,body.tgrzdrag.tgrzcolcur *{cursor:col-resize}body.tgrzd
 .tgtable select option{background:#0b0f16;color:#fff}
 .tgtable input:focus,.tgtable select:focus,.tgtable textarea:focus{outline:2px solid #1e88ff;outline-offset:-2px;border:none;border-radius:0;background:transparent}
 .tgtable tr:hover td{background:#101826}.tgtable tr:hover .tgtgutter{background:#0a1018}
+.tgtable td.tgtsel,.tgtable th.tgtsel{background:rgba(30,136,255,.22)!important}
+.tgtable:focus{outline:none}
+body.tgtseldrag,body.tgtseldrag *{user-select:none!important;-webkit-user-select:none!important;cursor:cell}
+.tgtselbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;display:none;align-items:center;gap:8px;padding:8px 10px;background:#000;border:1px solid #1e88ff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);color:#e8eef6;font-size:13px}
+.tgtselbar.on{display:flex}
+.tgtselbar .tgtselcount{color:#6fd0ff;font-weight:700;min-width:64px}
+.tgtselbar .btn{padding:6px 12px;font-size:13px;border-radius:6px}
 .tgtpop{font-size:14px;line-height:1.4;color:#0d1117}.tgtpop .tgtpopname{margin:0 0 6px;color:#0b4fb3;font-size:15px;font-weight:700}
 .tgtpop p{margin:0 0 4px}.tgtpop span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#0b4fb3}
 .tgtpop a{display:inline-block;margin-top:6px;color:#fff;background:#000;border-radius:8px;padding:6px 10px;font-weight:700;text-decoration:none;box-shadow:0 0 0 2px #1e88ff}
@@ -192,7 +200,7 @@ body.tgrzdrag.tgrzcolcur,body.tgrzdrag.tgrzcolcur *{cursor:col-resize}body.tgrzd
 <div class=pad id=pad><button data-k=1>1</button><button data-k=2>2</button><button data-k=3>3</button><button data-k=4>4</button><button data-k=5>5</button><button data-k=6>6</button><button data-k=7>7</button><button data-k=8>8</button><button data-k=9>9</button><button data-k=back aria-label=Backspace>⌫</button><button data-k=0>0</button><button data-k=clear aria-label=Clear>C</button></div></div>
 <div id=app class=hide></div></main>
 <footer><b>VersaNext</b> · A division of Tech Sourced Solutions</footer><div class=toast id=toast></div>
-<script src=calc.js?v=33></script><script src=owner.js?v=33></script>
+<script src=calc.js?v=34></script><script src=owner.js?v=34></script>
 <script>
 // ===== Optional LLM hook: set window.VNXT_LLM_ENDPOINT = "https://.../extract" (POST {text} -> JSON {contact,company,stage,value,nextStep,followUp,note}). Falls back to on-device parsing.
 const LLM=()=>window.VNXT_LLM_ENDPOINT||localStorage.vnxt_llm||'';
@@ -299,4 +307,4 @@ function openDeal(id){const d=D.deals.find(d=>d.id==id),c=comm(d);document.query
  $('#es').onclick=()=>{['stage','contact','nextStep','followUp'].forEach(k=>d[k]=$('#e_'+k).value);d.value=+$('#e_value').value;d.deposit=+$('#e_deposit').value;d.log.unshift({t:Date.now(),x:'Deal updated.'});save();toast('✔ Saved');openDeal(id)};
  $('#ed').onclick=()=>{if(confirm('Delete '+d.company+'?')){D.deals=D.deals.filter(x=>x!==d);save();view('pipe')}};$('#na').onclick=()=>{const v=$('#nn').value.trim();if(v){d.log.unshift({t:Date.now(),x:v});save();openDeal(id)}};scrollTo(0,0)}
 function start(){$('#login').classList.add('hide');app.classList.remove('hide');$('#nav').classList.remove('hide');teamNav();$('#hu').innerHTML=(ME.role=='viewer'?'<span id=vobadge class=vobadge>View only</span> ':'')+esc(ME.name)+' · '+esc(ME.title)+' <a onclick="signOut()">Sign out</a>';if(ME.role=='viewer')document.body.classList.add('viewer');view('voice')}
-</script><script src=vnxt-features.js?v=33></script><script src=crm.js?v=33></script><script src=expenses.js?v=33></script><script src=mycomm.js?v=33></script><script src=onevoice.js?v=33></script><script src=docs.js?v=33></script><script src=team.js?v=33></script><script src=viewer.js?v=33></script><script>document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>view(a.dataset.v));document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('nav a');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'})});if(sessionStorage.vnxt_crm&&sessionStorage.vnxt_tok)loadData().then(start).catch(()=>{});else{sessionStorage.removeItem('vnxt_crm');document.body.classList.add('lgmode')}</script></body></html>
+</script><script src=vnxt-features.js?v=34></script><script src=crm.js?v=34></script><script src=expenses.js?v=34></script><script src=mycomm.js?v=34></script><script src=onevoice.js?v=34></script><script src=docs.js?v=34></script><script src=team.js?v=34></script><script src=viewer.js?v=34></script><script>document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>view(a.dataset.v));document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('nav a');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'})});if(sessionStorage.vnxt_crm&&sessionStorage.vnxt_tok)loadData().then(start).catch(()=>{});else{sessionStorage.removeItem('vnxt_crm');document.body.classList.add('lgmode')}</script></body></html>
