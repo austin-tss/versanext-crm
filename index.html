@@ -136,6 +136,13 @@ body.tgrzdrag.tgrzcolcur,body.tgrzdrag.tgrzcolcur *{cursor:col-resize}body.tgrzd
 .tgtable select option{background:#0b0f16;color:#fff}
 .tgtable input:focus,.tgtable select:focus,.tgtable textarea:focus{outline:2px solid #1e88ff;outline-offset:-2px;border:none;border-radius:0;background:transparent}
 .tgtable tr:hover td{background:#101826}.tgtable tr:hover .tgtgutter{background:#0a1018}
+.tgtable td.tgtsel,.tgtable th.tgtsel{background:rgba(30,136,255,.22)!important}
+.tgtable:focus{outline:none}
+body.tgtseldrag,body.tgtseldrag *{user-select:none!important;-webkit-user-select:none!important;cursor:cell}
+.tgtselbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;display:none;align-items:center;gap:8px;padding:8px 10px;background:#000;border:1px solid #1e88ff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);color:#e8eef6;font-size:13px}
+.tgtselbar.on{display:flex}
+.tgtselbar .tgtselcount{color:#6fd0ff;font-weight:700;min-width:64px}
+.tgtselbar .btn{padding:6px 12px;font-size:13px;border-radius:6px}
 .tgtpop{font-size:14px;line-height:1.4;color:#0d1117}.tgtpop .tgtpopname{margin:0 0 6px;color:#0b4fb3;font-size:15px;font-weight:700}
 .tgtpop p{margin:0 0 4px}.tgtpop span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#0b4fb3}
 .tgtpop a{display:inline-block;margin-top:6px;color:#fff;background:#000;border-radius:8px;padding:6px 10px;font-weight:700;text-decoration:none;box-shadow:0 0 0 2px #1e88ff}
@@ -192,7 +199,7 @@ body.tgrzdrag.tgrzcolcur,body.tgrzdrag.tgrzcolcur *{cursor:col-resize}body.tgrzd
 <div class=pad id=pad><button data-k=1>1</button><button data-k=2>2</button><button data-k=3>3</button><button data-k=4>4</button><button data-k=5>5</button><button data-k=6>6</button><button data-k=7>7</button><button data-k=8>8</button><button data-k=9>9</button><button data-k=back aria-label=Backspace>⌫</button><button data-k=0>0</button><button data-k=clear aria-label=Clear>C</button></div></div>
 <div id=app class=hide></div></main>
 <footer><b>VersaNext</b> · A division of Tech Sourced Solutions</footer><div class=toast id=toast></div>
-<script src=calc.js?v=33></script><script src=owner.js?v=33></script>
+<script src=calc.js?v=34></script><script src=owner.js?v=34></script>
 <script>
 // ===== Optional LLM hook: set window.VNXT_LLM_ENDPOINT = "https://.../extract" (POST {text} -> JSON {contact,company,stage,value,nextStep,followUp,note}). Falls back to on-device parsing.
 const LLM=()=>window.VNXT_LLM_ENDPOINT||localStorage.vnxt_llm||'';
@@ -299,4 +306,4 @@ function openDeal(id){const d=D.deals.find(d=>d.id==id),c=comm(d);document.query
  $('#es').onclick=()=>{['stage','contact','nextStep','followUp'].forEach(k=>d[k]=$('#e_'+k).value);d.value=+$('#e_value').value;d.deposit=+$('#e_deposit').value;d.log.unshift({t:Date.now(),x:'Deal updated.'});save();toast('✔ Saved');openDeal(id)};
  $('#ed').onclick=()=>{if(confirm('Delete '+d.company+'?')){D.deals=D.deals.filter(x=>x!==d);save();view('pipe')}};$('#na').onclick=()=>{const v=$('#nn').value.trim();if(v){d.log.unshift({t:Date.now(),x:v});save();openDeal(id)}};scrollTo(0,0)}
 function start(){$('#login').classList.add('hide');app.classList.remove('hide');$('#nav').classList.remove('hide');teamNav();$('#hu').innerHTML=(ME.role=='viewer'?'<span id=vobadge class=vobadge>View only</span> ':'')+esc(ME.name)+' · '+esc(ME.title)+' <a onclick="signOut()">Sign out</a>';if(ME.role=='viewer')document.body.classList.add('viewer');view('voice')}
-</script><script src=vnxt-features.js?v=33></script><script src=crm.js?v=33></script><script src=expenses.js?v=33></script><script src=mycomm.js?v=33></script><script src=onevoice.js?v=33></script><script src=docs.js?v=33></script><script src=team.js?v=33></script><script src=viewer.js?v=33></script><script>document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>view(a.dataset.v));document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('nav a');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'})});if(sessionStorage.vnxt_crm&&sessionStorage.vnxt_tok)loadData().then(start).catch(()=>{});else{sessionStorage.removeItem('vnxt_crm');document.body.classList.add('lgmode')}</script></body></html>
+</script><script src=vnxt-features.js?v=34></script><script src=crm.js?v=34></script><script src=expenses.js?v=34></script><script src=mycomm.js?v=34></script><script src=onevoice.js?v=34></script><script src=docs.js?v=34></script><script src=team.js?v=34></script><script src=viewer.js?v=34></script><script>document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>view(a.dataset.v));document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('nav a');if(a)a.scrollIntoView({inline:'nearest',block:'nearest'})});if(sessionStorage.vnxt_crm&&sessionStorage.vnxt_tok)loadData().then(start).catch(()=>{});else{sessionStorage.removeItem('vnxt_crm');document.body.classList.add('lgmode')}</script></body></html>

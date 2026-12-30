@@ -10,7 +10,7 @@ a.ok(html.includes('vobadge'));
 a.ok(html.includes("if(ME&&ME.role=='viewer')return"));
 a.ok(html.includes("throw new Error('View only')"));
 a.ok(html.includes("if(ME.role=='viewer'){D=j.data"));
-a.ok(html.includes('viewer.js?v=33'));
+a.ok(html.includes('viewer.js?v=34'));
 a.ok(html.includes('body.viewer'));
 a.ok(team.includes("ME.role!='viewer'"));
 a.ok(team.includes("ro||u.role=='admin'"));
